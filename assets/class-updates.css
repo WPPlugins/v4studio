@@ -1,0 +1,239 @@
+/*
+ * Update Changed Classes: the review panel inside the Classes card (assets/class-updates.js).
+ * Only the admin's own tokens, so light and dark follow the screen's theme.
+ */
+
+.v4studio-class-updates{
+	flex: 1 0 100%;
+	display: grid;
+	gap: var(--v4studio-space-3);
+	padding: var(--v4studio-space-4);
+	border: var(--v4studio-border-width) solid var(--v4studio-border);
+	border-radius: var(--v4studio-radius-panel);
+	background: var(--v4studio-surface-bg);
+	color: var(--v4studio-text);
+}
+
+.v4studio-class-updates[hidden]{
+	display: none;
+}
+
+.v4studio-class-updates h3,
+.v4studio-class-updates h4,
+.v4studio-class-updates p{
+	margin: 0;
+	color: var(--v4studio-text);
+}
+
+.v4studio-class-updates h3:focus{
+	outline: none;
+}
+
+.v4studio-class-updates h3:focus-visible{
+	outline: 2px solid var(--v4studio-accent);
+	outline-offset: 2px;
+}
+
+.v4studio-class-updates [data-v4studio-class-updates-body]{
+	display: grid;
+	gap: var(--v4studio-space-4);
+}
+
+.v4studio-class-updates-intro,
+.v4studio-class-updates-note{
+	color: var(--v4studio-text-secondary);
+}
+
+.v4studio-class-updates-group{
+	display: grid;
+	gap: var(--v4studio-space-2);
+}
+
+.v4studio-class-updates-select{
+	display: flex;
+	gap: var(--v4studio-space-3);
+}
+
+.v4studio-class-updates-list{
+	display: grid;
+	gap: var(--v4studio-space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.v4studio-class-updates-row{
+	display: grid;
+	gap: var(--v4studio-space-1);
+	margin: 0;
+	padding: var(--v4studio-space-3);
+	border: var(--v4studio-border-width) solid var(--v4studio-border);
+	border-radius: var(--v4studio-radius-control);
+	background: var(--v4studio-panel-bg);
+}
+
+.v4studio-class-updates-row-head{
+	display: flex;
+	align-items: center;
+	gap: var(--v4studio-space-2);
+}
+
+.v4studio-class-updates-row-head code{
+	padding: 0;
+	background: none;
+	color: var(--v4studio-text);
+	font-family: var(--v4studio-font-mono);
+	font-weight: 600;
+}
+
+.v4studio-class-updates-changes{
+	margin: 0;
+	padding-inline-start: var(--v4studio-space-5);
+	list-style: disc;
+	color: var(--v4studio-text);
+	font-family: var(--v4studio-font-mono);
+	font-size: var(--v4studio-font-size-sm);
+}
+
+.v4studio-class-updates-changes li{
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.v4studio-class-updates-group.is-changed .v4studio-class-updates-changes,
+.v4studio-class-updates-group.is-skipped .v4studio-class-updates-changes{
+	color: var(--v4studio-text-secondary);
+}
+
+.v4studio-class-updates-group > .button{
+	justify-self: start;
+}
+
+.v4studio-class-updates-actions{
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--v4studio-space-2);
+}
+
+.v4studio-class-updates-status:empty{
+	display: none;
+}
+
+/*
+ * Waiting on the server (class-updates.js startBusy): the button that shows the wait carries a spinner and a
+ * "...ing" label; an open panel shows a moving bar along its top edge, placeholder rows while its list loads, and
+ * dimmed rows that take no clicks while an update runs. Reduced motion keeps every cue, still.
+ */
+.v4studio-wrap .button[aria-busy="true"],
+.v4studio-wrap .button-link[aria-busy="true"]{
+	display: inline-flex;
+	align-items: center;
+	gap: var(--v4studio-space-2);
+	cursor: progress;
+}
+
+.v4studio-busy-spinner,
+.v4studio-class-updates.is-loading .v4studio-class-updates-status::before{
+	box-sizing: border-box;
+	flex: none;
+	width: var(--v4studio-size-14);
+	height: var(--v4studio-size-14);
+	border: var(--v4studio-border-width-2) solid currentColor;
+	border-inline-end-color: var(--v4studio-color-transparent);
+	border-radius: 50%;
+	animation: v4studio-loading-spin 700ms linear infinite;
+}
+
+.v4studio-class-updates.is-loading .v4studio-class-updates-status{
+	display: flex;
+	align-items: center;
+	gap: var(--v4studio-space-2);
+	color: var(--v4studio-text-secondary);
+}
+
+.v4studio-class-updates.is-loading .v4studio-class-updates-status::before{
+	content: "";
+	color: var(--v4studio-accent);
+}
+
+.v4studio-class-updates.is-busy{
+	position: relative;
+	overflow: hidden;
+}
+
+.v4studio-class-updates.is-busy::before,
+.v4studio-class-updates.is-busy::after{
+	content: "";
+	position: absolute;
+	top: 0;
+	height: var(--v4studio-border-width-2);
+	pointer-events: none;
+}
+
+.v4studio-class-updates.is-busy::before{
+	inset-inline: 0;
+	background: color-mix(in srgb, var(--v4studio-accent) 18%, var(--v4studio-color-transparent));
+}
+
+.v4studio-class-updates.is-busy::after{
+	left: -35%;
+	width: 35%;
+	background: linear-gradient(90deg, var(--v4studio-color-transparent), var(--v4studio-accent), var(--v4studio-color-transparent));
+	animation: v4studio-class-updates-bar 1200ms ease-in-out infinite;
+}
+
+@keyframes v4studio-class-updates-bar{
+	to{
+		left: 100%;
+	}
+}
+
+.v4studio-class-updates-skeleton{
+	display: grid;
+	gap: var(--v4studio-space-2);
+}
+
+.v4studio-class-updates-skeleton span{
+	height: var(--v4studio-size-58);
+	border: var(--v4studio-border-width) solid var(--v4studio-border);
+	border-radius: var(--v4studio-radius-control);
+	background: linear-gradient(90deg, var(--v4studio-panel-bg) 0%, var(--v4studio-surface-bg) 50%, var(--v4studio-panel-bg) 100%);
+	background-size: 200% 100%;
+	animation: v4studio-class-updates-shimmer 1400ms ease-in-out infinite;
+}
+
+@keyframes v4studio-class-updates-shimmer{
+	from{
+		background-position: 100% 0;
+	}
+
+	to{
+		background-position: -100% 0;
+	}
+}
+
+/* The rows dim and take no clicks; a button that shows the wait stays at full strength. */
+.v4studio-class-updates.is-busy :is(.v4studio-class-updates-list, .v4studio-class-updates-select){
+	opacity: 0.55;
+	pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce){
+	.v4studio-wrap .v4studio-busy-spinner,
+	.v4studio-wrap .v4studio-class-updates.is-loading .v4studio-class-updates-status::before{
+		animation: none;
+		border-inline-end-color: currentColor;
+		opacity: 0.7;
+	}
+
+	.v4studio-wrap .v4studio-class-updates.is-busy::after{
+		left: 0;
+		width: 100%;
+		animation: none;
+		opacity: 0.5;
+	}
+
+	.v4studio-wrap .v4studio-class-updates-skeleton span{
+		animation: none;
+	}
+}

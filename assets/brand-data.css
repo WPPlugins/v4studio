@@ -1,0 +1,850 @@
+/**
+ * Brand Data admin styles.
+ *
+ * Holds only what the Brand Data panel owns.
+ *
+ * @package V4STUDIO
+ */
+
+html.v4studio-pre-dark .v4studio-dynamic-card,
+html.v4studio-pre-dark .v4studio-dynamic-rows{
+	border-color: var(--v4studio-color-202838);
+	background: var(--v4studio-color-111821);
+	color: var(--v4studio-color-dce3f0);
+}
+
+.v4studio-dynamic {
+	display: flex;
+	flex-direction: column;
+	gap: var(--v4studio-spacing-20);
+	min-height: max(var(--v4studio-size-520), calc(100vh - var(--v4studio-size-220)));
+	padding: 0;
+	background: var(--v4studio-color-transparent);
+}
+
+.v4studio-dynamic-title {
+	margin: 0 0 var(--v4studio-spacing-18);
+	padding: 0;
+	border: 0;
+	background: var(--v4studio-color-transparent);
+}
+
+.v4studio-dynamic-title h2 {
+	margin: 0;
+	font-size: var(--v4studio-font-size-xl);
+	line-height: 1.25;
+}
+
+.v4studio-dynamic-card {
+	box-sizing: border-box;
+	overflow: hidden;
+	border: var(--v4studio-border-width) solid var(--v4studio-color-dedee5);
+	border-radius: var(--v4studio-radius-panel);
+	background: var(--v4studio-color-fff);
+}
+
+/* Nested surface box wrapping the field rows, with a border and radius — overflow:hidden
+   clips the first/last row's square corners into this wrapper's rounded shape the same way
+   .v4studio-dynamic-card clips its own children. */
+.v4studio-dynamic-rows {
+	overflow: hidden;
+	border: var(--v4studio-border-width) solid var(--v4studio-color-dedee5);
+	border-radius: var(--v4studio-radius-panel);
+}
+
+.v4studio-dynamic-row {
+	display: grid;
+	border-bottom: var(--v4studio-border-width) solid var(--v4studio-color-e4e4e4);
+}
+
+.v4studio-dynamic-rows > .v4studio-dynamic-row:last-child {
+	border-bottom: 0;
+}
+
+.v4studio-dynamic-row-two {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.v4studio-dynamic-row-three {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.v4studio-dynamic-field {
+	display: grid;
+	grid-template-columns: var(--v4studio-size-200) minmax(0, 1fr);
+	gap: var(--v4studio-space-4);
+	align-items: center;
+	box-sizing: border-box;
+	min-height: var(--v4studio-size-60);
+	padding: var(--v4studio-spacing-11) var(--v4studio-space-4);
+	background: var(--v4studio-color-f0f0f1);
+}
+
+.v4studio-dynamic-rows > .v4studio-dynamic-field {
+	border-bottom: var(--v4studio-border-width) solid var(--v4studio-color-e4e4e4);
+}
+
+.v4studio-dynamic-row .v4studio-dynamic-field + .v4studio-dynamic-field {
+	border-left: var(--v4studio-border-width) solid var(--v4studio-color-e4e4e4);
+}
+
+.v4studio-dynamic-field span {
+	font-size: var(--v4studio-field-font-size);
+	font-weight: 600;
+	line-height: 1.4;
+	color: var(--v4studio-text);
+}
+
+/* The admin's shared field rule sets the height, padding, corners and fill (40, 0 12, radius 6, the field fill). */
+.v4studio-dynamic-field input,
+.v4studio-dynamic-field textarea {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: none;
+	font-size: var(--v4studio-field-font-size);
+	line-height: 1.4;
+	box-shadow: none;
+}
+
+.v4studio-dynamic-field textarea {
+	height: auto;
+}
+
+/* The address field takes the admin's control size and corners, like the text fields beside it. */
+.v4studio-wrap .v4studio-dynamic-field textarea {
+	min-height: var(--v4studio-control-height);
+	border-radius: var(--v4studio-radius-control);
+}
+
+.v4studio-wrap .v4studio-dynamic-social-field input.v4studio-dynamic-label-input {
+	border-color: var(--v4studio-color-dfe2e9);
+	background: var(--v4studio-color-f0f0f1);
+	font-size: var(--v4studio-field-font-size);
+	font-weight: 600;
+}
+
+.v4studio-wrap .v4studio-dynamic-social-field input.v4studio-dynamic-label-input:focus {
+	border-color: var(--v4studio-color-ced0d8);
+	background: var(--v4studio-color-f0f0f1);
+	box-shadow: 0 0 0 var(--v4studio-shadow-1) var(--v4studio-color-ced0d8);
+}
+
+.v4studio-dynamic-field-wide {
+	border-bottom: var(--v4studio-border-width) solid var(--v4studio-color-e4e4e4);
+}
+
+.v4studio-media-preview {
+	display: none;
+	box-sizing: border-box;
+	width: var(--v4studio-size-140);
+	height: var(--v4studio-size-62);
+	padding: var(--v4studio-space-2);
+	object-fit: contain;
+	border: var(--v4studio-border-width) solid var(--v4studio-color-dedee5);
+	border-radius: var(--v4studio-radius-panel);
+	background: var(--v4studio-color-f0f0f1);
+}
+
+.v4studio-media-preview.has-image {
+	display: block;
+}
+
+.v4studio-dynamic-save {
+	display: flex;
+	flex: 0 0 auto;
+	flex-wrap: wrap;
+	gap: var(--v4studio-space-3);
+	align-items: center;
+	margin-top: var(--v4studio-space-5);
+	padding: 0;
+	border: 0;
+	background: var(--v4studio-color-transparent);
+}
+
+.v4studio-dynamic-save .button {
+	min-height: var(--v4studio-size-42);
+	padding: var(--v4studio-space-2) var(--v4studio-spacing-22);
+	border: var(--v4studio-border-width) solid var(--v4studio-color-3858e9);
+	border-radius: var(--v4studio-radius-panel);
+	background: var(--v4studio-color-transparent);
+	color: var(--v4studio-color-3858e9);
+	font-weight: 600;
+	box-shadow: none;
+}
+
+.v4studio-dynamic-save .button:hover,
+.v4studio-dynamic-save .button:focus {
+	border-color: var(--v4studio-color-2145e6);
+	background: var(--v4studio-color-transparent);
+	color: var(--v4studio-color-2145e6);
+	box-shadow: 0 0 0 var(--v4studio-shadow-1) var(--v4studio-color-2145e6);
+}
+
+/* Save Details while there is nothing to save, on a page that hides it then (brand-data.js). */
+.v4studio-wrap .v4studio-dynamic-save .button[hidden] {
+	display: none;
+}
+
+.v4studio-dynamic-save .button-primary,
+.v4studio-dynamic-save .button-primary:hover,
+.v4studio-dynamic-save .button-primary:focus {
+	background: var(--v4studio-color-transparent);
+	color: var(--v4studio-color-3858e9);
+}
+.v4studio-media-field .v4studio-media-button,
+.v4studio-media-field .v4studio-media-remove{
+	border-color: var(--v4studio-border-strong);
+	color: var(--v4studio-text-secondary);
+}
+.v4studio-media-field .v4studio-media-button:hover,
+.v4studio-media-field .v4studio-media-button:focus,
+.v4studio-media-field .v4studio-media-remove:hover,
+.v4studio-media-field .v4studio-media-remove:focus{
+	border-color: var(--v4studio-text-muted);
+	color: var(--v4studio-text);
+	box-shadow: 0 0 0 var(--v4studio-shadow-1) var(--v4studio-border);
+}
+.v4studio-media-field .v4studio-media-remove{
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--v4studio-size-42);
+	min-width: var(--v4studio-size-42);
+	height: var(--v4studio-size-42);
+	padding: 0;
+}
+/* The card and the rows box are the shared container card and inner box (admin.css), in both themes. */
+.v4studio-wrap.is-dark .v4studio-dynamic-card{
+	border-color: var(--v4studio-border);
+	background: var(--v4studio-panel-bg);
+	color: var(--v4studio-text);
+}
+
+.v4studio-wrap.is-dark .v4studio-dynamic-rows{
+	border-color: var(--v4studio-border);
+	background: var(--v4studio-surface-bg);
+	color: var(--v4studio-text);
+}
+
+.v4studio-wrap.is-dark .v4studio-dynamic-title,
+.v4studio-wrap.is-dark .v4studio-dynamic-save {
+	background: var(--v4studio-color-transparent);
+	border: 0;
+}
+
+.v4studio-wrap.is-dark .v4studio-dynamic-field,
+.v4studio-wrap.is-dark .v4studio-dynamic-row,
+.v4studio-wrap.is-dark .v4studio-dynamic-rows > .v4studio-dynamic-field,
+.v4studio-wrap.is-dark .v4studio-dynamic-field-wide,
+.v4studio-wrap.is-dark .v4studio-dynamic-row .v4studio-dynamic-field + .v4studio-dynamic-field {
+	border-color: var(--v4studio-color-273144);
+}
+
+.v4studio-wrap.is-dark .v4studio-dynamic-field {
+	background: var(--v4studio-color-rgb-255-255-255-0p03);
+}
+
+.v4studio-wrap.is-dark .v4studio-dynamic-social-field .v4studio-dynamic-label-input,
+.v4studio-wrap.is-dark .v4studio-dynamic-social-field .v4studio-dynamic-label-input:focus {
+	border-color: var(--v4studio-color-303a4d);
+	background: var(--v4studio-color-rgb-255-255-255-0p03);
+	color: var(--v4studio-color-f2f4f9);
+	box-shadow: none;
+}
+
+.v4studio-wrap.is-dark .v4studio-dynamic-title h2,
+.v4studio-wrap.is-dark .v4studio-dynamic-field span {
+	color: var(--v4studio-color-f2f4f9);
+}
+
+.v4studio-wrap.is-dark .v4studio-dynamic-save .button {
+	border-color: var(--v4studio-color-3858e9);
+	background: var(--v4studio-color-transparent);
+	color: var(--v4studio-color-7fa0ff);
+	box-shadow: none;
+}
+
+.v4studio-wrap.is-dark .v4studio-dynamic-save .button:hover,
+.v4studio-wrap.is-dark .v4studio-dynamic-save .button:focus {
+	border-color: var(--v4studio-color-6f8dff);
+	color: var(--v4studio-color-a9bdff);
+	box-shadow: 0 0 0 var(--v4studio-shadow-1) var(--v4studio-color-rgb-111-141-255-0p45);
+}
+
+.v4studio-wrap.is-dark .v4studio-media-field .v4studio-media-remove {
+	border-color: var(--v4studio-color-3c4658);
+	color: var(--v4studio-color-b8c1d3);
+}
+
+.v4studio-wrap.is-dark .v4studio-media-field .v4studio-media-remove:hover,
+.v4studio-wrap.is-dark .v4studio-media-field .v4studio-media-remove:focus {
+	border-color: var(--v4studio-color-59657a);
+	color: var(--v4studio-color-dce3f0);
+	box-shadow: 0 0 0 var(--v4studio-shadow-1) var(--v4studio-color-rgb-89-101-122-0p55);
+}
+
+.v4studio-wrap.is-dark .v4studio-media-preview {
+	border-color: var(--v4studio-color-3a465d);
+	background: var(--v4studio-color-111821);
+}
+
+@media (max-width: 1280px) {
+	.v4studio-dynamic-row,
+	.v4studio-dynamic-row-two,
+	.v4studio-dynamic-row-three {
+		grid-template-columns: 1fr;
+	}
+
+	.v4studio-dynamic-row .v4studio-dynamic-field + .v4studio-dynamic-field {
+		border-left: 0;
+		border-top: var(--v4studio-border-width) solid var(--v4studio-color-e4e4e4);
+	}
+
+	.v4studio-dynamic-field {
+		grid-template-columns: 1fr;
+		gap: var(--v4studio-space-2);
+		align-items: stretch;
+		padding: var(--v4studio-spacing-14);
+	}
+
+	.v4studio-dynamic-field span {
+		display: block;
+	}
+
+	.v4studio-media-preview {
+		width: var(--v4studio-size-120);
+		height: var(--v4studio-size-70);
+	}}
+
+.v4studio-wrap .v4studio-dynamic-save .button:not(.button-primary) {
+	border-color: var(--v4studio-accent, var(--v4studio-color-3858e9));
+	color: var(--v4studio-accent, var(--v4studio-color-3858e9));
+}
+
+.v4studio-wrap .v4studio-dynamic-save .button:not(.button-primary) {
+	border-color: var(--v4studio-accent, var(--v4studio-color-3858e9)) !important;
+	color: var(--v4studio-accent, var(--v4studio-color-3858e9)) !important;
+}
+
+.v4studio-wrap .v4studio-dynamic-save .button:not(.button-primary):hover,
+.v4studio-wrap .v4studio-dynamic-save .button:not(.button-primary):focus {
+	border-color: var(--v4studio-accent, var(--v4studio-color-3858e9)) !important;
+	color: var(--v4studio-accent, var(--v4studio-color-3858e9)) !important;
+	box-shadow: 0 0 0 var(--v4studio-shadow-1) var(--v4studio-accent) !important;
+}
+.v4studio-dynamic-card,
+.v4studio-dynamic-rows{
+	border-color: var(--v4studio-border);
+	border-radius: var(--v4studio-radius-panel);
+}
+.v4studio-dynamic-card{
+	background: var(--v4studio-panel-bg);
+	color: var(--v4studio-text);
+}
+.v4studio-dynamic-field{
+	border-color: var(--v4studio-border);
+	background: var(--v4studio-surface-bg);
+	color: var(--v4studio-text);
+}
+.v4studio-dynamic-card{
+	padding: var(--v4studio-space-5);
+}
+.v4studio-dynamic-title h2{
+	color: var(--v4studio-text);
+	font-size: var(--v4studio-font-size-xl);
+	font-weight: 600;
+	line-height: 1.3;
+}
+.v4studio-dynamic-field span{
+	color: var(--v4studio-text);
+	font-weight: 600;
+}
+.v4studio-dynamic-save .button{
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--v4studio-control-height);
+	padding: var(--v4studio-spacing-7) var(--v4studio-space-4);
+	border-radius: var(--v4studio-radius-control);
+	font-size: var(--v4studio-field-font-size);
+	font-weight: 600;
+	line-height: 1.2;
+	box-shadow: none;
+}
+.v4studio-dynamic-row,
+.v4studio-dynamic-field{
+	border-color: var(--v4studio-border);
+}
+
+@media (max-width: 1200px) {
+.v4studio-dynamic-card{
+		padding: var(--v4studio-space-4);
+	}}
+
+@media (max-width: 560px) {
+.v4studio-dynamic-row-two,
+	.v4studio-dynamic-row-three{
+		grid-template-columns: 1fr;
+	}}
+
+.v4studio-media-field {
+	grid-template-columns: var(--v4studio-size-200) var(--v4studio-size-132) var(--v4studio-size-140) var(--v4studio-size-28);
+	/*
+	 * Centred, so the remove icon lines up with the button and the preview beside it. Below 1280px
+	 * the generic Brand Data field rule sets align-items: stretch, which top-aligned the 24px icon
+	 * once this field stopped stacking at tablet widths. Declared here, after that rule, so it wins.
+	 */
+	align-items: center;
+}
+
+.v4studio-wrap .v4studio-media-field .v4studio-media-remove {
+	display: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--v4studio-size-24);
+	min-width: var(--v4studio-size-24);
+	height: var(--v4studio-size-24);
+	min-height: var(--v4studio-size-24);
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: var(--v4studio-color-transparent);
+	color: var(--v4studio-text-muted);
+	font-size: 0;
+	font-weight: 400;
+	line-height: 1;
+	box-shadow: none;
+}
+
+.v4studio-wrap .v4studio-media-field .v4studio-media-remove.has-image {
+	display: inline-flex;
+}
+
+.v4studio-wrap .v4studio-media-field .v4studio-media-remove:hover,
+.v4studio-wrap .v4studio-media-field .v4studio-media-remove:focus {
+	border: 0;
+	background: var(--v4studio-color-transparent);
+	color: var(--v4studio-danger);
+	box-shadow: none;
+}
+.v4studio-wrap .v4studio-media-field .v4studio-media-remove .v4studio-trash-icon{
+	width: var(--v4studio-size-17);
+	height: var(--v4studio-size-17);
+	flex: 0 0 var(--v4studio-size-17);
+}
+
+/*
+ * Stack the media field on PHONES only. Below 1280px every Brand Data row already gives each field
+ * the full width, so the four columns (label | Choose Media | preview | remove) fit on one line
+ * down to WordPress's 782px mobile breakpoint. Stacking earlier turned one line into four.
+ */
+@media (max-width: 782px) {
+	.v4studio-media-field {
+		grid-template-columns: 1fr;
+	}
+
+	.v4studio-wrap .v4studio-media-field .v4studio-media-remove.has-image {
+		justify-self: start;
+	}}
+
+.v4studio-wrap.is-dark .v4studio-media-field .v4studio-media-remove:is(:hover, :focus, :focus-visible) {
+	border-color: var(--v4studio-color-transparent) !important;
+	background: var(--v4studio-color-transparent) !important;
+	color: var(--v4studio-danger) !important;
+	outline: 0 !important;
+	box-shadow: none !important;
+}
+
+.v4studio-wrap .v4studio-dynamic-card {
+	border-color: var(--v4studio-border);
+	background: var(--v4studio-panel-bg);
+	color: var(--v4studio-text);
+}
+
+.v4studio-wrap .v4studio-dynamic-rows {
+	border-color: var(--v4studio-border);
+}
+
+.v4studio-wrap .v4studio-dynamic-row,
+.v4studio-wrap .v4studio-dynamic-rows > .v4studio-dynamic-field,
+.v4studio-wrap .v4studio-dynamic-field-wide {
+	border-color: var(--v4studio-border);
+}
+
+.v4studio-wrap .v4studio-dynamic-row .v4studio-dynamic-field + .v4studio-dynamic-field {
+	border-left-color: var(--v4studio-border);
+}
+
+.v4studio-wrap .v4studio-dynamic-field {
+	background: var(--v4studio-surface-bg);
+	color: var(--v4studio-text);
+}
+
+.v4studio-wrap .v4studio-dynamic-field span,
+.v4studio-wrap .v4studio-dynamic-title h2 {
+	color: var(--v4studio-text);
+}
+
+.v4studio-wrap .v4studio-dynamic-field input,
+.v4studio-wrap .v4studio-dynamic-field textarea,
+.v4studio-wrap .v4studio-dynamic-social-field input.v4studio-dynamic-label-input,
+.v4studio-wrap .v4studio-dynamic-social-field input.v4studio-dynamic-label-input:focus {
+	border-color: var(--v4studio-border-strong);
+	background: var(--v4studio-panel-bg);
+	color: var(--v4studio-text);
+	box-shadow: none;
+}
+
+.v4studio-wrap .v4studio-dynamic-title {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--v4studio-space-5);
+}
+
+.v4studio-wrap .v4studio-dynamic-title p {
+	max-width: var(--v4studio-size-620);
+	margin: var(--v4studio-spacing-2) 0 0;
+	color: var(--v4studio-text-secondary);
+	font-size: var(--v4studio-field-font-size);
+	line-height: 1.45;
+	text-align: right;
+}
+
+.v4studio-wrap .v4studio-dynamic-label {
+	/*
+	 * inline-flex + position:relative, because of the edit affordance that follows the text.
+	 *
+	 * .v4studio-dynamic-label-text is an ellipsising inline-block, and the field around it is
+	 * a GRID with a fixed column (94px at the default width). An in-flow icon therefore cost
+	 * the text 22px permanently -- enough to start ellipsising labels that used to fit, like
+	 * "Studio Name" (81px natural) and "Mobile Number" (96px). The icon is positioned out of
+	 * flow instead, so the text keeps every pixel it had before this affordance existed.
+	 */
+	display: inline-flex;
+	position: relative;
+	align-items: center;
+	/*
+	 * Shrink-wrap the text. As a grid item this box otherwise stretches to the whole
+	 * column, and the icon below anchors to left:100% -- which would put it at the column
+	 * edge (21-67px past the last letter, depending on the label) rather than beside the
+	 * text. justify-self is not used because the box must go back to full width while
+	 * editing, where it holds a width:100% input.
+	 */
+	width: max-content;
+	max-width: 100%;
+	min-width: 0;
+}
+
+.v4studio-wrap .v4studio-dynamic-label.is-editing {
+	width: 100%;
+}
+
+.v4studio-wrap .v4studio-dynamic-label-text {
+	display: inline-block;
+	/* flex-shrink so a long label ellipsises instead of pushing the icon out of the row. */
+	flex: 0 1 auto;
+	max-width: 100%;
+	color: var(--v4studio-text);
+	font-size: var(--v4studio-field-font-size);
+	font-weight: 600;
+	line-height: 1.4;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: text;
+}
+
+.v4studio-wrap .v4studio-dynamic-label-text:focus {
+	outline: 0;
+	color: var(--v4studio-accent);
+}
+
+.v4studio-wrap .v4studio-dynamic-label-input {
+	display: none;
+}
+
+.v4studio-wrap .v4studio-dynamic-label.is-editing .v4studio-dynamic-label-text {
+	display: none;
+}
+
+.v4studio-wrap .v4studio-dynamic-label.is-editing .v4studio-dynamic-label-input {
+	display: block;
+	/*
+	 * flex-basis and margin:0. The label is a flex container now, and WordPress's admin
+	 * stylesheet puts `margin: 0 1px` on inputs -- which block layout simply overflowed but
+	 * flex correctly subtracts, leaving the field two pixels narrow. Zeroing it fills the
+	 * box exactly instead of restoring the old 2px overflow.
+	 */
+	flex: 1 1 100%;
+	width: 100%;
+	min-width: 0;
+	margin: 0;
+	height: var(--v4studio-size-28);
+	min-height: var(--v4studio-size-28);
+	padding: var(--v4studio-spacing-2) var(--v4studio-spacing-6);
+	border-color: var(--v4studio-accent);
+	background: var(--v4studio-panel-bg);
+	color: var(--v4studio-text);
+	font-weight: 600;
+	box-shadow: 0 0 0 var(--v4studio-shadow-1) color-mix(in srgb, var(--v4studio-accent) 25%, var(--v4studio-color-transparent));
+}
+
+.v4studio-wrap .v4studio-dynamic-field input:focus,
+.v4studio-wrap .v4studio-dynamic-field textarea:focus {
+	border-color: var(--v4studio-border-strong);
+	box-shadow: 0 0 0 var(--v4studio-shadow-1) var(--v4studio-border-strong);
+}
+
+.v4studio-wrap .v4studio-media-preview {
+	border-color: var(--v4studio-border-strong);
+	background: var(--v4studio-panel-bg);
+}
+
+.v4studio-wrap .v4studio-dynamic-save {
+	background: var(--v4studio-color-transparent);
+}
+
+.v4studio-wrap.is-dark .v4studio-dynamic-card {
+	background: var(--v4studio-panel-bg);
+}
+
+.v4studio-wrap.is-dark .v4studio-dynamic-field {
+	background: var(--v4studio-surface-bg);
+}
+
+.v4studio-wrap.is-dark .v4studio-dynamic-field input,
+.v4studio-wrap.is-dark .v4studio-dynamic-field textarea,
+.v4studio-wrap.is-dark .v4studio-dynamic-social-field input.v4studio-dynamic-label-input,
+.v4studio-wrap.is-dark .v4studio-dynamic-social-field input.v4studio-dynamic-label-input:focus {
+	background: var(--v4studio-panel-bg);
+	color: var(--v4studio-text);
+}
+
+@media (max-width: 1200px) {
+	.v4studio-wrap .v4studio-dynamic-title {
+		display: block;
+	}
+
+	.v4studio-wrap .v4studio-dynamic-title p {
+		max-width: none;
+		margin-top: var(--v4studio-space-2);
+		text-align: left;
+	}}
+.v4studio-wrap .v4studio-dynamic-field{
+	border-color: var(--v4studio-border);
+}
+.v4studio-wrap :where(
+	.v4studio-media-field:focus-within .v4studio-media-button
+){
+	border-color: var(--v4studio-border-strong) !important;
+	box-shadow: 0 0 0 var(--v4studio-shadow-1) var(--v4studio-border-strong) !important;
+	outline: 0 !important;
+}
+/* ------------------------------------------------------------------ *
+ * Logo remove button.
+ *
+ * Brand Data's own copy of the shared delete-button rules, so the control is styled the same
+ * whichever other admin stylesheets are loaded.
+ * ------------------------------------------------------------------ */
+.v4studio-wrap .v4studio-media-field .v4studio-media-remove {
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: var(--v4studio-size-22);
+	min-width: var(--v4studio-size-22);
+	height: var(--v4studio-size-22);
+	min-height: var(--v4studio-size-22);
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+}
+
+.v4studio-wrap .v4studio-media-field .v4studio-media-remove .v4studio-trash-icon {
+	flex: 0 0 var(--v4studio-size-17);
+	width: var(--v4studio-size-17);
+	height: var(--v4studio-size-17);
+}
+
+.v4studio-wrap .v4studio-media-field .v4studio-media-remove:is(:hover, :focus, :focus-visible) {
+	border: 0;
+	background: var(--v4studio-color-transparent);
+	color: var(--v4studio-danger);
+	box-shadow: none;
+}
+
+/* ------------------------------------------------------------------ *
+ * Field outline consistency.
+ *
+ * Brand Data's fields restated from the shared outline rules, so they get the same borders
+ * without depending on another stylesheet's selectors.
+ *
+ * :where() keeps specificity at zero, matching the originals.
+ * ------------------------------------------------------------------ */
+.v4studio-wrap :where(
+	.v4studio-dynamic-field input,
+	.v4studio-dynamic-field textarea,
+	.v4studio-dynamic-social-field input.v4studio-dynamic-label-input,
+	.v4studio-media-field .v4studio-media-button
+) {
+	border-color: var(--v4studio-border-strong) !important;
+}
+
+.v4studio-wrap :where(
+	.v4studio-dynamic-field input,
+	.v4studio-dynamic-field textarea,
+	.v4studio-dynamic-social-field input.v4studio-dynamic-label-input,
+	.v4studio-media-field .v4studio-media-button
+):focus{
+	border-color: var(--v4studio-border-strong) !important;
+	box-shadow: 0 0 0 var(--v4studio-shadow-1) var(--v4studio-border-strong) !important;
+	outline: 0 !important;
+}
+
+/* ------------------------------------------------------------------ *
+ * Editable-label affordance.
+ *
+ * Brand Data labels are editable but looked like plain text, so nothing told the user
+ * they could be changed. The pencil appears 8px after the last letter on hover, and on
+ * focus as well so the keyboard path shows the same hint.
+ *
+ * Positioned out of flow so revealing it never reflows the row, never nudges the text
+ * sideways under the pointer, and never costs the label any width.
+ * ------------------------------------------------------------------ */
+.v4studio-wrap .v4studio-dynamic-label-edit {
+	display: inline-flex;
+	position: absolute;
+	/*
+	 * left:100% is the right edge of the label box, which shrink-wraps the text -- so this
+	 * lands 8px after the last letter for a short label, and 8px after the ellipsis for a
+	 * truncated one. Out of flow, so revealing it reflows nothing.
+	 */
+	left: 100%;
+	top: 50%;
+	transform: translateY(-50%);
+	align-items: center;
+	justify-content: flex-end;
+	/*
+	 * The 8px offset is PADDING, not margin, and that distinction is the whole reason the
+	 * affordance is reachable. The icon renders outside the label box, so the only thing
+	 * keeping :hover alive while the pointer travels to it is that the icon is a descendant
+	 * of the label. With a margin, the 8px gap belonged to neither box: crossing it dropped
+	 * :hover and the icon vanished from under the pointer before it could be clicked.
+	 * As padding the gap is part of the icon's own hit area, so text and icon are one
+	 * contiguous hover target while the pencil still sits 8px clear of the last letter.
+	 */
+	box-sizing: content-box;
+	padding-left: var(--v4studio-space-2);
+	width: var(--v4studio-size-14);
+	height: var(--v4studio-size-14);
+	color: var(--v4studio-text-muted, currentColor);
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	cursor: pointer;
+	transition: opacity 120ms ease;
+	/* Never let the affordance widen the row or trigger a scrollbar. */
+	overflow: visible;
+}
+
+.v4studio-wrap .v4studio-dynamic-label-edit .v4studio-edit-icon {
+	width: var(--v4studio-size-14);
+	height: var(--v4studio-size-14);
+}
+
+.v4studio-wrap .v4studio-dynamic-label:hover .v4studio-dynamic-label-edit,
+.v4studio-wrap .v4studio-dynamic-label:focus-within .v4studio-dynamic-label-edit {
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+}
+
+.v4studio-wrap .v4studio-dynamic-label-edit:hover {
+	color: var(--v4studio-accent);
+}
+
+/* While editing, the open input is the affordance; the pencil would just be noise. */
+.v4studio-wrap .v4studio-dynamic-label.is-editing .v4studio-dynamic-label-edit {
+	display: none;
+}
+
+@media ( prefers-reduced-motion: reduce ) {
+	.v4studio-wrap .v4studio-dynamic-label-edit {
+		transition: none;
+	}
+}
+
+/*
+ * Brand Data logo previews keep a FIXED contrast background, whatever the admin theme is.
+ *
+ * Every other media preview follows the colour switcher -- light panel in light mode, #111821 in
+ * dark mode -- which is right for a generic image and wrong for a logo. A logo is drawn for one
+ * kind of background, so a theme-following thumbnail hides one of the two: in dark mode the dark
+ * logo sat on near-black and vanished, and in light mode the white logo vanished on the light
+ * panel. The preview exists to show the logo, so its background is chosen by the LOGO, not by
+ * the theme:
+ *
+ *   Logo Dark   dark ink, drawn for light backgrounds  -> always on white
+ *   Logo Light  white ink, drawn for dark backgrounds  -> always on near-black
+ *
+ * The .is-dark selector is
+ * listed explicitly so this out-ranks the theme rule rather than relying on source order alone.
+ * Each token carries a hex fallback, so the contrast holds even without the stylesheet that
+ * defines the palette.
+ */
+.v4studio-media-preview.v4studio-media-preview-logo-dark,
+.v4studio-wrap .v4studio-media-preview.v4studio-media-preview-logo-dark,
+.v4studio-wrap.is-dark .v4studio-media-preview.v4studio-media-preview-logo-dark {
+	border-color: var(--v4studio-color-dedee5);
+	background: var(--v4studio-color-fff);
+}
+
+.v4studio-media-preview.v4studio-media-preview-logo-light,
+.v4studio-wrap .v4studio-media-preview.v4studio-media-preview-logo-light,
+.v4studio-wrap.is-dark .v4studio-media-preview.v4studio-media-preview-logo-light {
+	border-color: var(--v4studio-color-3a465d);
+	background: var(--v4studio-color-111);
+}
+
+/*
+ * Brand Data's reset sits to the right of the panel description and is the same icon control as the
+ * Variables and Classes resets, so the shared reset-confirmation and tooltip rules style it. Only the
+ * placement lives here: description and icon side by side, the icon top-aligned with the first line.
+ */
+.v4studio-wrap .v4studio-dynamic-title-aside {
+	display: flex;
+	align-items: flex-start;
+	justify-content: flex-end;
+	gap: var(--v4studio-space-2);
+	min-width: 0;
+}
+
+/* The sample-values icon to its right takes the same lift, so both icons share one centre line. */
+.v4studio-wrap .v4studio-dynamic-title-aside > :is(.v4studio-brand-reset, .v4studio-brand-samples) {
+	margin-top: calc(var(--v4studio-spacing-2) * -1);
+}
+
+/* The card clips its contents to keep its rounded corners, and the reset icons sit at its top edge,
+   so the shared "above" tooltip was cut off. Let it escape the card while it shows, so it opens
+   above, like every other tooltip. */
+.v4studio-wrap .v4studio-dynamic-card:has(.v4studio-brand-reset [data-tooltip]:is(:hover, :focus-visible)) {
+	overflow: visible;
+}
+
+/* Stacked under the heading: the aside carries the spacing the description had, and the icon centres
+   on the description's line instead of hanging above it. */
+@media (max-width: 1200px) {
+	.v4studio-wrap .v4studio-dynamic-title-aside {
+		align-items: center;
+		justify-content: space-between;
+		margin-top: var(--v4studio-space-2);
+	}
+
+	.v4studio-wrap .v4studio-dynamic-title-aside > p {
+		margin-top: 0;
+	}
+
+	.v4studio-wrap .v4studio-dynamic-title-aside > :is(.v4studio-brand-reset, .v4studio-brand-samples) {
+		margin-top: 0;
+	}
+}
