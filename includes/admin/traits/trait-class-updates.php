@@ -133,7 +133,7 @@ trait Class_Updates {
 
 		$names   = array_map( static fn( string $label ): string => '.' . $label, $update );
 		$message = sprintf(
-			/* translators: %s: comma-separated class names, such as ".card-large, .accordion-header-default". */
+			/* translators: %s: comma-separated class names, such as ".card-large, .accordion-header-base". */
 			__( 'Updated %s to this version. Every other class was left as it is.', 'v4studio' ),
 			implode( ', ', $names )
 		);

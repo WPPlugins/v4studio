@@ -236,7 +236,7 @@ class Fallback_CSS_Compiler {
 	 * The selector a browser matches for a stored class-state selector.
 	 *
 	 * The stored source and Elementor's records spell the Selected state like a pseudo-class,
-	 * `.accordion-header-default:e--selected`, because the parser and the exporter read and write
+	 * `.accordion-header-base:e--selected`, because the parser and the exporter read and write
 	 * every state as `.class:state`. Elementor renders that state as a CLASS, `.e--selected`, which its
 	 * accordion and tab scripts toggle. Emitted as written, the selector is invalid CSS and the
 	 * browser drops the whole rule, so the fallback stylesheet would carry the open state for nothing.

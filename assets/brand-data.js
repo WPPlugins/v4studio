@@ -574,11 +574,13 @@
 		} );
 
 		// An import that applied Brand Data answers with the stored record: the panel shows it now, without a reload.
+		// Only V4 Studio's own import request counts: this site's admin-ajax.php URL, the import action, a success answer.
 		$doc.on( 'ajaxSuccess', function ( event, xhr, settings ) {
 			var response = xhr && xhr.responseJSON;
 			var brand = response && response.success && response.data ? response.data.brand_data : null;
+			var ajaxUrl = String( config().ajaxUrl || '' );
 
-			if ( brand && /(^|&)action=v4studio_import_bundle(&|$)/.test( String( ( settings && settings.data ) || '' ) ) ) {
+			if ( brand && '' !== ajaxUrl && settings && String( settings.url || '' ) === ajaxUrl && /(^|&)action=v4studio_import_bundle(&|$)/.test( String( settings.data || '' ) ) ) {
 				showStored( response, brand );
 				message( '' );
 			}

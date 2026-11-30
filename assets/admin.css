@@ -3837,6 +3837,35 @@ body:is(.v4studio-admin-light, .v4studio-admin-dark) #wpfooter {
 	display: none;
 }
 
+/* Tokens edited in Elementor's Variables manager: what changed, then Keep or Restore (tokens.js). */
+.v4studio-tokens-elementor-changes{
+	display: grid;
+	gap: var(--v4studio-space-3);
+	margin-bottom: var(--v4studio-narrow-nav-action-gap);
+	padding: var(--v4studio-space-3);
+	border: var(--v4studio-border-width) solid var(--v4studio-warning-border);
+	border-radius: var(--v4studio-radius-control);
+	background: var(--v4studio-warning-bg);
+	color: var(--v4studio-warning-text-strong);
+}
+
+.v4studio-tokens-elementor-changes[hidden]{
+	display: none;
+}
+
+.v4studio-tokens-elementor-changes p{
+	margin: 0;
+}
+
+.v4studio-tokens-elementor-changes .button{
+	justify-content: center;
+	width: 100%;
+}
+
+.v4studio-tokens-elementor-changes > [data-v4studio-tokens-elementor-status]:empty{
+	display: none;
+}
+
 .v4studio-tokens-all-actions,
 .v4studio-tokens-site-actions{
 	display: grid;

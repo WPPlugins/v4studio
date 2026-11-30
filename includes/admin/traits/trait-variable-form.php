@@ -50,6 +50,7 @@ trait Variable_Form {
 		'vmin'    => 'number',
 		'vmax'    => 'number',
 		'number'  => 'number',
+		'live'    => 'text',
 	];
 
 	/** Categories an alias may point into, by the category of the token it points at by default. */
@@ -86,6 +87,7 @@ trait Variable_Form {
 		$shipped = $this->shipped_variable_values();
 		$rows    = [];
 		$listed  = [];
+		$live    = $this->elementor_live_values();
 
 		foreach ( $items as $item ) {
 			$name  = (string) ( $item['name'] ?? '' );
@@ -118,6 +120,28 @@ trait Variable_Form {
 
 			if ( $row['alias'] ) {
 				$row['targets'] = $this->alias_targets( $name, $items );
+			}
+
+			/*
+			 * What Elementor holds for this token now. `live` fingerprints it, and a save sends it back, so a value
+			 * edited in Elementor's Variables manager after the page loaded is never overwritten unseen
+			 * (variable_form_stale_rows()). A value edited there before the page loaded is shown instead of
+			 * V4 Studio's stored copy (`elementor`, when the screen can edit that kind of value), flagged
+			 * `changedInElementor`, and kept or restored only when the user chooses (the `keep` row, or a `set`).
+			 */
+			if ( null !== $live ) {
+				$row['live'] = self::variable_live_fingerprint( $live[ $name ] ?? null );
+
+				$change = isset( $live[ $name ] ) && null !== $model ? $this->elementor_change( $name, $model, $value, $live[ $name ] ) : null;
+
+				if ( null !== $change ) {
+					$row['changedInElementor'] = true;
+					$row['elementorValue']     = $live[ $name ];
+
+					if ( null !== $change['model'] ) {
+						$row['elementor'] = $change['model'];
+					}
+				}
 			}
 
 			$rows[] = $row;
@@ -194,6 +218,7 @@ trait Variable_Form {
 		$shipped = $this->shipped_variable_values();
 		$expect  = [];
 		$deleted = [];
+		$kept    = [];
 
 		foreach ( $rows as $row ) {
 			// The row's shape is checked before any field is cast, so a malformed field never becomes a valid value.
@@ -249,6 +274,38 @@ trait Variable_Form {
 				$css             = $next;
 				$deleted[]       = $name;
 				$expect[ $name ] = 'deleted';
+				continue;
+			}
+
+			if ( 'keep' === $op ) {
+				/*
+				 * Keep the value Elementor holds now: V4 Studio's stored copy takes it, and nothing is written to
+				 * Elementor. A font keeps its own fallback stack after Elementor's family.
+				 */
+				$live = $this->elementor_live_values();
+
+				if ( ! isset( $items[ $name ] ) || null === $live || ! isset( $live[ $name ] ) ) {
+					$fail( __( 'Elementor does not hold this variable, so there is no value to keep.', 'v4studio' ) );
+					continue;
+				}
+
+				$stored_model = Design_Token_Value::describe( (string) $items[ $name ]['value'] );
+				$value        = trim( (string) $live[ $name ] );
+
+				if ( 'font' === ( $stored_model['kind'] ?? '' ) ) {
+					$value = $this->variable_form_value( 'font', [ 'family' => $this->first_font_family( $value ), 'generic' => (string) ( $stored_model['generic'] ?? 'sans-serif' ) ], $name, $items );
+				}
+
+				$next = null === $value || '' === $value ? null : $this->replace_variable_declaration( $css, [ 'name' => $name, 'value' => $value ] );
+
+				if ( null === $next ) {
+					$fail( __( 'Elementor\'s value could not be kept.', 'v4studio' ) );
+					continue;
+				}
+
+				$css             = $next;
+				$kept[]          = $name;
+				$expect[ $name ] = 'kept';
 				continue;
 			}
 
@@ -353,6 +410,10 @@ trait Variable_Form {
 			}
 
 			foreach ( $expect as $name => $type ) {
+				if ( 'kept' === $type ) {
+					continue; // what Elementor already holds and types
+				}
+
 				if ( 'deleted' === $type ) {
 					if ( isset( $types[ $name ] ) ) {
 						$errors[] = [ 'name' => $name, 'message' => __( 'This variable could not be removed.', 'v4studio' ) ];
@@ -367,7 +428,113 @@ trait Variable_Form {
 			}
 		}
 
-		return [ 'css' => $css, 'changed' => $changed, 'added' => $added, 'deleted' => $deleted, 'errors' => $errors ];
+		return [ 'css' => $css, 'changed' => $changed, 'added' => $added, 'deleted' => $deleted, 'kept' => $kept, 'errors' => $errors ];
+	}
+
+	/**
+	 * Elementor's current raw values by token name (`--name` => value), read through its own variables list; null
+	 * when Elementor cannot be read, so nothing is flagged and no save is refused on a guess.
+	 *
+	 * @return array<string,string>|null
+	 */
+	private function elementor_live_values(): ?array {
+		try {
+			$css = (string) $this->service->export_variables_css( [] );
+		} catch ( \Throwable $e ) {
+			return null;
+		}
+
+		$values = [];
+
+		foreach ( (array) ( $this->parser->parse_variables( $css )['items'] ?? [] ) as $item ) {
+			$values[ (string) ( $item['name'] ?? '' ) ] = (string) ( $item['value'] ?? '' );
+		}
+
+		return empty( $values ) ? null : $values;
+	}
+
+	/** A short fingerprint of what Elementor holds for a token; '' when it holds nothing. */
+	private static function variable_live_fingerprint( ?string $value ): string {
+		return null === $value ? '' : substr( md5( trim( $value ) ), 0, 16 );
+	}
+
+	/** The first family of a font stack, unquoted: `"DM Sans", sans-serif` gives `DM Sans`. */
+	private function first_font_family( string $stack ): string {
+		$first = trim( explode( ',', $stack )[0] );
+
+		return trim( $first, " \t\"'" );
+	}
+
+	/**
+	 * Whether Elementor's value for a token differs from V4 Studio's stored copy, and if so the model the screen can
+	 * show for it (null when it cannot edit that value). Elementor holds a font as its family only, so a font
+	 * differs only when the family does; a colour is compared without case.
+	 *
+	 * @return array{model:?array}|null null when they are the same.
+	 */
+	private function elementor_change( string $name, array $model, string $stored, string $live ): ?array {
+		$stored = trim( $stored );
+		$live   = trim( $live );
+
+		if ( $live === $stored ) {
+			return null;
+		}
+
+		if ( 'font' === ( $model['kind'] ?? '' ) ) {
+			$family = $this->first_font_family( $live );
+
+			if ( '' === $family || 0 === strcasecmp( $family, (string) ( $model['family'] ?? '' ) ) ) {
+				return null;
+			}
+
+			return [ 'model' => [ 'kind' => 'font', 'family' => $family, 'generic' => (string) ( $model['generic'] ?? 'sans-serif' ) ] ];
+		}
+
+		if ( 'color' === ( $model['kind'] ?? '' ) && 0 === strcasecmp( $live, $stored ) ) {
+			return null;
+		}
+
+		$live_model = Design_Token_Value::describe( $live );
+
+		if ( null !== $live_model && $live_model == $model ) {
+			return null;
+		}
+
+		$editable = null !== $live_model && $this->variable_kind_may_change( $model, (string) ( $live_model['kind'] ?? '' ), $name );
+
+		return [ 'model' => $editable ? $live_model : null ];
+	}
+
+	/**
+	 * The rows of a save that act on a token Elementor changed after the page loaded: each row carries the `live`
+	 * fingerprint the page was given, and Elementor no longer holds that value. Rows without a fingerprint (an import,
+	 * a backup restore) are not checked; nor is anything when Elementor cannot be read.
+	 *
+	 * @return string[] the token names
+	 */
+	private function variable_form_stale_rows( array $rows ): array {
+		$live  = null;
+		$stale = [];
+
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) || ! is_string( $row['live'] ?? null ) ) {
+				continue;
+			}
+
+			$live = $live ?? $this->elementor_live_values();
+
+			if ( null === $live ) {
+				return [];
+			}
+
+			$name = '--' . ltrim( sanitize_key( ltrim( (string) ( $row['name'] ?? '' ), '-' ) ), '-' );
+
+			if ( ! hash_equals( self::variable_live_fingerprint( $live[ $name ] ?? null ), $row['live'] ) ) {
+				$stale[] = $name;
+			}
+		}
+
+		return $stale;
 	}
 
 	/**
@@ -435,7 +602,7 @@ trait Variable_Form {
 	 * @return array<string,int>
 	 */
 	private function variable_form_min_px(): array {
-		return [ '--button-compact-min-height' => 44 ];
+		return [ '--min-height-button-compact' => 44 ];
 	}
 
 	/**
@@ -462,28 +629,9 @@ trait Variable_Form {
 		return 'fixed' === $mode && $factor > 0 && (float) ( $row['number'] ?? 0 ) * $factor >= $floor;
 	}
 
-	/**
-	 * Is a value larger than zero? A fixed size or a number is compared; a fluid size needs both ends
-	 * above zero. An expression such as clamp(), min() or calc() must hold no negative number: a minus
-	 * sign directly before a digit, as in clamp(-2rem, …) or min(-1px, 50vw). A subtraction has spaces
-	 * around its minus (calc(100% - 2rem)) and a variable name's hyphens follow a letter, so both pass.
-	 */
+	/** Is a value larger than zero? Design_Token_Value::above_zero() holds the rule, shared with the install's take-back. */
 	private function variable_form_above_zero( string $value ): bool {
-		$model = Design_Token_Value::describe( $value );
-
-		if ( 'size' === $model['kind'] && 'fixed' === $model['mode'] ) {
-			return (float) $model['number'] > 0;
-		}
-
-		if ( 'size' === $model['kind'] && 'fluid' === $model['mode'] ) {
-			return (float) $model['min'] > 0 && (float) $model['max'] > 0;
-		}
-
-		if ( 'number' === $model['kind'] ) {
-			return (float) $model['value'] > 0;
-		}
-
-		return 1 !== preg_match( '/(?<![\w-])-(?=\.?\d)/', $value );
+		return Design_Token_Value::above_zero( $value );
 	}
 
 	/** Build the CSS value for one row from its typed fields, or null. */
@@ -819,11 +967,15 @@ trait Variable_Form {
 
 		$import = empty( $write ) ? null : $this->import_parsed_items( 'variables', array_values( $write ), $scope );
 
-		// A new name Elementor already holds under another owner is reported and not kept.
+		/*
+		 * A new name Elementor refused on ownership is reported and not kept: one it holds under another owner
+		 * (collision), or one V4 Studio's record points at a different Elementor variable (ledger-mismatch). Kept, the
+		 * source would declare a token Elementor does not hold, and Verify would stay at "Needs a look".
+		 */
 		foreach ( (array) ( $import['failed'] ?? [] ) as $failure ) {
 			$label = '--' . ltrim( (string) ( $failure['item']['label'] ?? '' ), '-' );
 
-			if ( 'collision' === ( $failure['ownership'] ?? '' ) && in_array( $label, $applied['added'], true ) ) {
+			if ( in_array( $failure['ownership'] ?? '', [ 'collision', 'ledger-mismatch' ], true ) && in_array( $label, $applied['added'], true ) ) {
 				$css = (string) ( $this->remove_variable_declaration( $css, $label ) ?? $css );
 			}
 		}

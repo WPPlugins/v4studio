@@ -123,7 +123,7 @@ class Global_Classes_Service {
 			// user's class. Skipping it (as a plain non-updating import does) strands it forever:
 			// the seeding path passes $update_existing = false, so nothing could ever repair it,
 			// and Elementor renders nothing for it. Thirteen classes on the reference install were
-			// in exactly this state — .z-overlay and twelve border utilities — left behind by an
+			// in exactly this state — .z-index-overlay and twelve border utilities — left behind by an
 			// older mapper. Repairing only EMPTY records fills them in without touching a class the
 			// user has actually customised.
 			if ( $is_existing && ! $update_existing && ! $this->is_empty_class_item( $items[ $id ] ?? null ) ) {
@@ -923,7 +923,7 @@ class Global_Classes_Service {
 	 * @param array<string,array>  $manifest  Ownership manifest.
 	 * @return array{manifest:array<string,array>,written:int,removed:int,conflicts:array,diagnostics:array,tombstoned:array,unverified:array,failed:array}
 	 */
-	public function repair_font_stacks( array $tokens, array $names, array $stored, array $manifest, array $rewritten_variants = [] ): array {
+	public function repair_font_stacks( array $tokens, array $names, array $stored, array $manifest, array $rewritten_variants = [], ?array $only_class_ids = null ): array {
 		$result = [
 			'manifest' => $manifest, 'written' => 0, 'removed' => 0,
 			'conflicts' => [], 'diagnostics' => [], 'tombstoned' => [], 'unverified' => [], 'failed' => [],
@@ -939,19 +939,59 @@ class Global_Classes_Service {
 		$items = $existing['items'];
 		$repair = new Font_Stack_Repair();
 
+		/*
+		 * Limited to some classes (Add Missing Defaults recreating or refilling records): only their variants are looked
+		 * at, planned and written, and only their manifest entries can change. Every other class and its entries are
+		 * left exactly as they are, even where their stacks are stale.
+		 */
+		$untouched = [];
+		$scoped    = $items;
+		$original  = $manifest;
+
+		if ( null !== $only_class_ids ) {
+			$scope  = array_fill_keys( array_map( 'strval', $only_class_ids ), true );
+			$scoped = array_intersect_key( $items, $scope );
+
+			foreach ( $manifest as $key => $entry ) {
+				if ( ! isset( $scope[ strstr( (string) $key, '::', true ) ] ) ) {
+					$untouched[ $key ] = $entry;
+					unset( $manifest[ $key ] );
+				}
+			}
+		}
+
+		// The scoped entries put back among the untouched ones, in the manifest's own order.
+		$merged = static function ( array $changed ) use ( $original, $untouched, $only_class_ids ): array {
+			if ( null === $only_class_ids ) {
+				return $changed;
+			}
+
+			$out = [];
+
+			foreach ( array_keys( $original ) as $key ) {
+				if ( array_key_exists( $key, $untouched ) ) {
+					$out[ $key ] = $untouched[ $key ];
+				} elseif ( array_key_exists( $key, $changed ) ) {
+					$out[ $key ] = $changed[ $key ];
+				}
+			}
+
+			return $out + $changed;
+		};
+
 		// A managed declaration that has vanished was removed by someone else. Tombstone it
 		// BEFORE planning so this run cannot recreate it -- unless V4's own import in this same
 		// save is what replaced that variant, in which case it is restored instead.
-		$tombstones = $repair->tombstone_user_deletions( $items, $manifest, $rewritten_variants );
+		$tombstones = $repair->tombstone_user_deletions( $scoped, $manifest, $rewritten_variants );
 		$manifest = $tombstones['manifest'];
 		$result['tombstoned'] = $tombstones['tombstoned'];
 
-		$planned = $repair->plan( $items, $tokens, $names, $stored, $manifest );
+		$planned = $repair->plan( $scoped, $tokens, $names, $stored, $manifest );
 		$result['conflicts'] = $planned['conflicts'];
 		$result['diagnostics'] = $planned['diagnostics'];
 
 		if ( empty( $planned['plan'] ) ) {
-			$result['manifest'] = $manifest;
+			$result['manifest'] = $merged( $manifest );
 			return $result;
 		}
 
@@ -987,7 +1027,7 @@ class Global_Classes_Service {
 		 */
 		if ( empty( $modified ) ) {
 			$reconciled = $repair->reconcile( $planned['plan'], $items, $manifest );
-			$result['manifest']   = $reconciled['manifest'];
+			$result['manifest']   = $merged( $reconciled['manifest'] );
 			$result['written']    = (int) $reconciled['recorded'];
 			$result['unverified'] = $reconciled['unverified'];
 			return $result;
@@ -1007,7 +1047,7 @@ class Global_Classes_Service {
 		if ( $response->is_error() || $response->get_status() >= 400 ) {
 			$data = $response->get_data();
 			$result['failed'][] = (string) ( $data['message'] ?? __( 'Elementor rejected the font fallback payload.', 'v4studio' ) );
-			$result['manifest'] = $manifest;
+			$result['manifest'] = $merged( $manifest );
 			return $result;
 		}
 
@@ -1016,12 +1056,12 @@ class Global_Classes_Service {
 
 		if ( null === $after ) {
 			$result['failed'][] = __( 'Font fallback declarations could not be read back for verification.', 'v4studio' );
-			$result['manifest'] = $manifest;
+			$result['manifest'] = $merged( $manifest );
 			return $result;
 		}
 
 		$reconciled = $repair->reconcile( $planned['plan'], $after['items'], $manifest );
-		$result['manifest'] = $reconciled['manifest'];
+		$result['manifest'] = $merged( $reconciled['manifest'] );
 		$result['unverified'] = $reconciled['unverified'];
 
 		foreach ( $planned['plan'] as $entry ) {

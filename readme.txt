@@ -4,7 +4,7 @@ Tags: elementor, design system, design tokens, typography, dynamic tags
 Requires at least: 6.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -112,22 +112,23 @@ See the [documentation](https://free.v4.studio/) and [Troubleshooting](https://f
 
 == Changelog ==
 
-= 1.1.0 =
+= 1.1.1 =
 
-First public release. Tested with Elementor and Elementor Pro 4.4.
+Tested with Elementor and Elementor Pro 4.4.2.
 
-* **Design tokens:** colours, type scale, fluid spacing, fluid size, layout width, radius and aliases, all as Elementor variables.
-* **Contrast check:** shows whether your text and background colours are easy to read.
-* **Brand Data:** your name, contact details, logos and links in one place.
-* **Ready-made classes:** a full set of classes for Elementor's atomic editor.
-* **Classes card:** Verify, Add Missing Defaults, Update Changed Classes and Undo in one Details popup.
-
-= 1.0.0 =
-
-* Preview release.
+* **Class and token names:** now full words, such as `button-outline`, `background-primary` and `--text-heading-xl`.
+* **Design Tokens:** shows the values Elementor holds, so changes made in Elementor are never overwritten, and offered tokens no longer count as unsaved changes.
+* **Restore Shipped Classes:** Cancel now leaves everything as it was.
+* **Add Missing Defaults:** restores only what Elementor is missing and leaves your other classes alone.
+* **Reset All to Defaults:** reports success only when the check afterwards passes.
+* **Renamed variables:** if a V4 Studio variable was renamed in Elementor, V4 Studio names it and explains how to bring it back.
+* **Layout Width:** accepts a formula with a negative term, such as `calc(-0.5vw + 30rem)`, as long as the width stays above zero.
+* **Reinstall and Retry Now:** a stored Layout Width of zero or less goes back to its default.
+* **Import:** a file over 10 MB is refused before it is read.
+* **Install notice:** if installing stops partway, the notice now says some changes may already be in place.
 
 == Upgrade Notice ==
 
-= 1.1.0 =
+= 1.1.1 =
 
-First public release. Tested with Elementor 4.4.
+Class and token names now use full words. Pages built with 1.1.0 keep their look. Add Missing adds the new names beside the old ones. If you changed heading sizes, leave the changed classes unticked.

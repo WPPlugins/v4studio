@@ -50,11 +50,11 @@
 --font-quote: "Playfair Display", serif;
 
 --text-display: clamp(3rem, calc(4.2857vw + 2.1429rem), 6rem);
---text-headline-xl: clamp(2.25rem, calc(3.2143vw + 1.6071rem), 4.5rem);
---text-headline-lg: clamp(1.875rem, calc(2.6786vw + 1.3393rem), 3.75rem);
---text-headline-md: clamp(1.75rem, calc(1.7857vw + 1.3929rem), 3rem);
---text-headline-sm: clamp(1.625rem, calc(1.25vw + 1.375rem), 2.5rem);
---text-headline-xs: clamp(1.5rem, calc(0.7143vw + 1.3571rem), 2rem);
+--text-heading-xl: clamp(2.25rem, calc(3.2143vw + 1.6071rem), 4.5rem);
+--text-heading-lg: clamp(1.875rem, calc(2.6786vw + 1.3393rem), 3.75rem);
+--text-heading-md: clamp(1.75rem, calc(1.7857vw + 1.3929rem), 3rem);
+--text-heading-sm: clamp(1.625rem, calc(1.25vw + 1.375rem), 2.5rem);
+--text-heading-xs: clamp(1.5rem, calc(0.7143vw + 1.3571rem), 2rem);
 --text-body-3xl: clamp(1.375rem, calc(0.5357vw + 1.2679rem), 1.75rem);
 --text-body-2xl: clamp(1.25rem, calc(0.3571vw + 1.1786rem), 1.5rem);
 --text-body-xl: clamp(1.125rem, calc(0.1786vw + 1.0893rem), 1.25rem);
@@ -136,8 +136,8 @@
 --padding-button-y: var(--space-xs);
 --padding-button-compact-x: clamp(1rem, calc(0.1786vw + 0.9643rem), 1.125rem);
 --padding-button-compact-y: clamp(0.5rem, calc(0.3571vw + 0.4286rem), 0.75rem);
---button-min-height: var(--size-4xl);
---button-compact-min-height: max(2.75rem, var(--size-3xl));
+--min-height-button: var(--size-4xl);
+--min-height-button-compact: max(2.75rem, var(--size-3xl));
 --padding-input-x: var(--space-xs);
 --padding-input-y: var(--space-xs);
 --gap-section: var(--size-4xl);

@@ -253,6 +253,25 @@ class Variable_Ownership_Ledger {
 		return true;
 	}
 
+	/**
+	 * Drop the entry for this label, in either state.
+	 *
+	 * Only for an entry whose id Elementor's raw storage does not hold at all, not even as a deleted record: it points at
+	 * nothing, so forgetting it cannot hand a write to anything else, and the label can then be created and claimed
+	 * afresh. An id that exists under a different label is never forgotten this way.
+	 */
+	public function forget( string $label ): bool {
+		$normalized = self::normalize_label( $label );
+
+		if ( ! isset( $this->entries[ $normalized ] ) ) {
+			return false;
+		}
+
+		unset( $this->entries[ $normalized ] );
+
+		return true;
+	}
+
 	public function count( string $state ): int {
 		$n = 0;
 

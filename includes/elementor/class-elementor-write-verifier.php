@@ -400,7 +400,7 @@ class Elementor_Write_Verifier {
 	 *
 	 * THE DEFECT THIS REPLACES. The previous version gathered source declarations per class in
 	 * BASE CONTEXT ONLY and then classified every stored variant against that one declaration.
-	 * `.btn-ghost:hover { border-color: transparent }` is a literal because the author wrote a
+	 * `.button-ghost:hover { border-color: transparent }` is a literal because the author wrote a
 	 * literal; compared against the base `border-color: var(--color-transparent, transparent)`
 	 * it was reported as a lost binding. The repair tool then "fixed" it by binding the hover
 	 * variant to a token the source never mentions, so correct data was rewritten to satisfy a

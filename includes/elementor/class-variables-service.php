@@ -200,15 +200,66 @@ class Variables_Service {
 			}
 
 			/*
-			 * 2 -- A LEDGER ENTRY THAT NO LONGER DESCRIBES REALITY.
+			 * 2a -- A LEDGER ENTRY THAT POINTS AT NOTHING.
 			 *
-			 * V4 believes it owns this label, but the stored id is gone from raw storage or now
-			 * carries a different label. Falling back to matching some other record by label is
+			 * Raw storage was read and holds no record at all under the stored id, not even a deleted
+			 * one: Elementor's variables were replaced or rolled back without the ledger (a kit import,
+			 * a partial restore). The claim describes nothing, so forgetting it cannot hand a write to
+			 * another record. It is dropped, and the label goes on as if V4 had never owned it: created
+			 * and claimed afresh below, or refused there as a collision when someone else holds it.
+			 */
+			// An empty read is not taken as proof: it may be a storage format this version cannot read.
+			if ( null === $owned_record && ! empty( $raw_identity ) ) {
+				$stale_ids = array_filter( [ $owned_active, $owned_tombstone ], static fn( string $id ): bool => '' !== $id );
+
+				if ( ! empty( $stale_ids ) && [] === array_intersect_key( $raw_identity, array_flip( $stale_ids ) ) && $ledger->forget( $label ) ) {
+					$ledger_dirty    = true;
+					$persist_ledger();
+					$owned_active    = '';
+					$owned_tombstone = '';
+				}
+			}
+
+			/*
+			 * 2b -- A LEDGER ENTRY THAT NO LONGER DESCRIBES REALITY.
+			 *
+			 * V4 believes it owns this label, but the stored id now carries a different label (or raw
+			 * storage could not be read to tell). Falling back to matching some other record by label is
 			 * exactly how an unrelated variable gets overwritten, and creating a replacement
 			 * would abandon whatever the id really points at. Neither is safe, so this fails
 			 * closed and says which of the two problems it is.
 			 */
 			if ( ( '' !== $owned_active || '' !== $owned_tombstone ) && null === $owned_record ) {
+				/*
+				 * Elementor's storage was read and the id V4 created is still there under another name: the variable was
+				 * renamed in Elementor. Renaming it back is what lets V4 Studio manage it again; a reset cannot, since it
+				 * meets the same record. The failure says so and names the current label.
+				 */
+				$renamed_to = '';
+
+				foreach ( [ $owned_active, $owned_tombstone ] as $stale_id ) {
+					if ( '' !== $stale_id && is_array( $raw_identity ) && isset( $raw_identity[ $stale_id ] ) && '' !== $raw_identity[ $stale_id ]['label'] ) {
+						$renamed_to = (string) $raw_identity[ $stale_id ]['label'];
+						break;
+					}
+				}
+
+				if ( '' !== $renamed_to ) {
+					$result['failed'][] = [
+						'item'       => $variable,
+						'reason'     => sprintf(
+							/* translators: 1: the variable V4 Studio ships, 2: the name that Elementor variable has now. */
+							__( 'The Elementor variable V4 Studio created for %1$s is now called %2$s, so it was left untouched. Rename it back to %1$s in Elementor to manage it with V4 Studio again.', 'v4studio' ),
+							'--' . $label,
+							'--' . $renamed_to
+						),
+						'ownership'  => 'ledger-mismatch',
+						'renamed_to' => $renamed_to,
+						'label'      => $label,
+					];
+					continue;
+				}
+
 				$result['failed'][] = [
 					'item'   => $variable,
 					'reason' => sprintf(

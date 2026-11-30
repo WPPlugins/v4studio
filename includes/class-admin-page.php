@@ -222,6 +222,7 @@ class Admin_Page {
 					'importConfirm'        => __( 'Apply the values in this file to Elementor now? Values that do not pass the checks are left out.', 'v4studio' ),
 					'readingFile'          => __( 'Reading file...', 'v4studio' ),
 					'readFailed'           => __( 'Could not read this file.', 'v4studio' ),
+					'fileTooLarge'         => __( 'The uploaded JSON file exceeds the 10 MB import limit.', 'v4studio' ),
 					'importing'            => __( 'Importing...', 'v4studio' ),
 					'imported'             => __( 'Imported.', 'v4studio' ),
 					'importFailed'         => __( 'Import failed.', 'v4studio' ),
@@ -769,7 +770,7 @@ class Admin_Page {
 						<h3 id="v4studio-classes-dialog-danger"><?php esc_html_e( 'Danger Zone', 'v4studio' ); ?></h3>
 						<div class="v4studio-classes-dialog-row v4studio-classes-dialog-danger">
 							<div class="v4studio-classes-dialog-row-text"><strong><?php esc_html_e( 'Restore Shipped Classes', 'v4studio' ); ?></strong> <span id="v4studio-classes-tool-restore-help"><?php esc_html_e( 'Replace every V4 Studio class with the shipped version. Your changes to them are lost.', 'v4studio' ); ?></span></div>
-							<button type="button" class="button v4studio-button-danger" data-v4studio-restore-classes data-v4studio-classes-tool aria-describedby="v4studio-classes-tool-restore-help"<?php disabled( ! empty( $state['atomic_off'] ) ); ?>><?php esc_html_e( 'Restore', 'v4studio' ); ?>&hellip;</button>
+							<button type="button" class="button v4studio-button-danger" data-v4studio-restore-classes data-v4studio-classes-tool data-v4studio-classes-tool-asks aria-describedby="v4studio-classes-tool-restore-help"<?php disabled( ! empty( $state['atomic_off'] ) ); ?>><?php esc_html_e( 'Restore', 'v4studio' ); ?>&hellip;</button>
 						</div>
 					</section>
 				</div>
@@ -935,6 +936,25 @@ class Admin_Page {
 			);
 		}
 
+		/*
+		 * Reset All to Defaults reports success only when the Verify it just ran (save_css()) passed. A token Elementor
+		 * refused (its Elementor variable was renamed, so the ledger points at another name) or any other problem Verify
+		 * found is said instead, with what to do; the shipped values that did apply stay applied.
+		 */
+		if ( 'variables' === $kind ) {
+			$stamp = (array) ( Plugin::get_settings()['last_import'][ Fallback_Retirement_Gate::STAMP_KEY ] ?? [] );
+
+			if ( empty( $stamp['ok'] ) ) {
+				wp_send_json_error(
+					[
+						'field'   => $kind,
+						'import'  => $import,
+						'message' => $this->variables_reset_problem_message( (array) ( $import['failed'] ?? [] ), $stamp ),
+					],
+					409
+				);
+			}
+		}
 
 		wp_send_json_success(
 			[
@@ -945,6 +965,45 @@ class Admin_Page {
 				'message' => 'variables' === $kind ? __( 'Variables restored to fresh-install defaults.', 'v4studio' ) : __( 'Classes restored to fresh-install defaults.', 'v4studio' ),
 			]
 		);
+	}
+
+	/**
+	 * What Reset All to Defaults says when Verify did not pass afterwards: the tokens whose Elementor variable was renamed
+	 * (V4 Studio's record points at a variable that now has another name; the reset cannot write it), with how to fix them,
+	 * or else the problems Verify reported.
+	 *
+	 * @param array $failed The import's failures.
+	 * @param array $stamp  The stamp the reset's own Verify wrote.
+	 */
+	private function variables_reset_problem_message( array $failed, array $stamp ): string {
+		$renamed = [];
+
+		foreach ( $failed as $failure ) {
+			if ( is_array( $failure ) && 'ledger-mismatch' === ( $failure['ownership'] ?? '' ) && '' !== (string) ( $failure['renamed_to'] ?? '' ) ) {
+				$renamed[] = sprintf( '--%1$s (now --%2$s)', (string) ( $failure['label'] ?? '' ), (string) $failure['renamed_to'] );
+			}
+		}
+
+		if ( ! empty( $renamed ) ) {
+			return sprintf(
+				/* translators: 1: number of design tokens, 2: comma-separated list such as "--padding-card-large (now --my-gap)". */
+				_n(
+					'Variables were reset to the values V4 Studio ships, except %1$d token whose Elementor variable was renamed: %2$s. Rename it back in Elementor, then reset again.',
+					'Variables were reset to the values V4 Studio ships, except %1$d tokens whose Elementor variables were renamed: %2$s. Rename them back in Elementor, then reset again.',
+					count( $renamed ),
+					'v4studio'
+				),
+				count( $renamed ),
+				implode( ', ', $renamed )
+			);
+		}
+
+		$reason = trim( (string) ( $stamp['reason'] ?? '' ) );
+
+		return '' !== $reason
+			/* translators: %s: the problems Verify found, separated by spaces. */
+			? sprintf( __( 'Variables were reset to the values V4 Studio ships, but Verify still finds a problem: %s', 'v4studio' ), implode( ' ', explode( ' | ', $reason ) ) )
+			: __( 'Variables were reset to the values V4 Studio ships, but Verify could not confirm that Elementor holds them. Try Verify Now.', 'v4studio' );
 	}
 
 	/**
@@ -965,11 +1024,19 @@ class Admin_Page {
 	 *
 	 * Tokens go first, because new classes can bind new aliases. They are written by the Tokens screen's
 	 * own path, write_variable_form_changes(), so ownership is claimed exactly as when a missing token is
-	 * added there; classes are created only where missing (add_missing_classes()). Both save through save_css(), which re-earns the
-	 * fallback retirement stamp like any save.
+	 * added there; classes are created only where missing (add_missing_classes()). A write that adds to the source saves
+	 * through save_css(), which re-earns the fallback retirement stamp like any save. A class only Elementor gains (a
+	 * record recreated or refilled from the source's own definition) takes a repair of its own that leaves the stored
+	 * source and every other class as they are (repair_restored_classes()).
+	 *
+	 * `verified` is the Verify result of THIS request, or null when nothing was verified (every addition was a no-op or
+	 * failed) or Elementor could not be read: the Classes card then keeps what it shows rather than redrawing from an
+	 * older stamp.
 	 */
 	public function ajax_add_missing_defaults(): void {
 		$this->verify_ajax();
+
+		$stamp_before = Plugin::get_settings()['last_import'][ Fallback_Retirement_Gate::STAMP_KEY ] ?? null;
 
 		$settings = Plugin::get_settings();
 
@@ -994,6 +1061,11 @@ class Admin_Page {
 		$refreshed    = 0;
 
 		foreach ( $stacks_before as $key => $entry ) {
+			// A class this action created or refilled is new, not something the site already had.
+			if ( isset( $this->created_class_ids[ strstr( (string) $key, '::', true ) ] ) ) {
+				continue;
+			}
+
 			$after = is_array( $stacks_after ) && is_array( $stacks_after[ $key ] ?? null ) ? $stacks_after[ $key ] : null;
 
 			if ( is_array( $entry ) && null !== $after && (string) ( $entry['declaration'] ?? '' ) !== (string) ( $after['declaration'] ?? '' ) ) {
@@ -1041,26 +1113,44 @@ class Admin_Page {
 				$message .= ' ' . sprintf( _n( '%d name already existed in Elementor and was left as it is.', '%d names already existed in Elementor and were left as they are.', $left_alone, 'v4studio' ), $left_alone );
 			}
 
-			if ( $failed ) {
+			// The Elementor variable V4 Studio created for the token was renamed there: trying again cannot help, renaming it back does.
+			$mismatch = array_filter( (array) $report['variables']['failed'], static fn( $failure ): bool => is_array( $failure ) && 'ledger-mismatch' === ( $failure['ownership'] ?? '' ) && '' !== (string) ( $failure['renamed_to'] ?? '' ) );
+
+			if ( ! empty( $mismatch ) ) {
+				$renamed = array_map( static fn( $failure ): string => sprintf( '--%1$s (now --%2$s)', (string) ( $failure['label'] ?? '' ), (string) $failure['renamed_to'] ), array_values( $mismatch ) );
+				/* translators: 1: number of design tokens, 2: comma-separated list such as "--padding-card-large (now --my-gap)". */
+				$message .= ' ' . sprintf( _n( '%1$d token could not be added because the Elementor variable V4 Studio created for it was renamed: %2$s. Rename it back in Elementor, then add it from its section on the Design Tokens screen.', '%1$d tokens could not be added because the Elementor variables V4 Studio created for them were renamed: %2$s. Rename them back in Elementor, then add them from their sections on the Design Tokens screen.', count( $mismatch ), 'v4studio' ), count( $mismatch ), implode( ', ', $renamed ) );
+			}
+
+			if ( $failed && count( $mismatch ) !== count( (array) $report['variables']['failed'] ) + count( (array) $report['classes']['failed'] ) ) {
 				$message .= ' ' . __( 'Some could not be added; try again, or check that Elementor is active.', 'v4studio' );
 			}
 		}
 
-		$stamp = (array) ( Plugin::get_settings()['last_import'][ Fallback_Retirement_Gate::STAMP_KEY ] ?? [] );
+		$stamp_after = Plugin::get_settings()['last_import'][ Fallback_Retirement_Gate::STAMP_KEY ] ?? null;
+		$stamp       = (array) ( $stamp_after ?? [] );
+
+		/*
+		 * Only a stamp this request wrote (a stamp carries its time, so a new one differs from the one before) is
+		 * reported as the Verify result, and only while Elementor's classes can be read; otherwise the card keeps what
+		 * it shows. An earlier request's stamp is never passed off as this one's.
+		 */
+		$verified = null !== $stamp_after && $stamp_after !== $stamp_before && null !== $this->service->get_global_class_labels()
+			? [
+				'ok'       => ! empty( $stamp['ok'] ),
+				'missing'  => (int) ( $stamp['classes_missing'] ?? 0 ),
+				'removals' => $this->elementor_removals_offer( $stamp ),
+				// The same decision Verify answers with, so the backup-stylesheet notice can leave when the backup is off.
+				'retire'   => ! empty( $this->service->fallback_retirement_gate()->decide( Fallback_Retirement_Gate::CONTEXT_FRONTEND )['retire'] ),
+			]
+			: null;
 
 		wp_send_json_success(
 			[
 				'variables' => $report['variables'],
 				'classes'   => $report['classes'],
 				'missing'   => $this->missing_default_counts(),
-				// The Verify result after the add (save_css() verified again), so the Classes card redraws from it.
-				'verified'  => [
-					'ok'       => ! empty( $stamp['ok'] ),
-					'missing'  => (int) ( $stamp['classes_missing'] ?? 0 ),
-					'removals' => $this->elementor_removals_offer( $stamp ),
-					// The same decision Verify answers with, so the backup-stylesheet notice can leave when the backup is off.
-					'retire'   => ! empty( $this->service->fallback_retirement_gate()->decide( Fallback_Retirement_Gate::CONTEXT_FRONTEND )['retire'] ),
-				],
+				'verified'  => $verified,
 				'message'   => $message,
 			]
 		);
@@ -1195,16 +1285,21 @@ class Admin_Page {
 			$stored[ (string) ( $item['name'] ?? '' ) ] = true;
 		}
 
-		// A name the write dropped (Elementor holds it under another owner) was not added.
+		$entry['failed'] = array_values( array_filter( (array) ( $result['import']['failed'] ?? [] ), static fn( $failure ): bool => 'collision' !== ( $failure['ownership'] ?? '' ) ) );
+		$refused         = [];
+
+		foreach ( $entry['failed'] as $failure ) {
+			$refused[ '--' . ltrim( (string) ( $failure['item']['label'] ?? $failure['label'] ?? '' ), '-' ) ] = true;
+		}
+
+		// A name the write dropped because Elementor holds it under another owner was left alone; one it refused failed.
 		foreach ( $names as $name ) {
-			if ( isset( $stored[ $name ] ) ) {
+			if ( isset( $stored[ $name ] ) && ! isset( $refused[ $name ] ) ) {
 				$entry['added'][] = $name;
-			} else {
+			} elseif ( ! isset( $refused[ $name ] ) ) {
 				$entry['left_alone'][] = $name;
 			}
 		}
-
-		$entry['failed'] = array_values( array_filter( (array) ( $result['import']['failed'] ?? [] ), static fn( $failure ): bool => 'collision' !== ( $failure['ownership'] ?? '' ) ) );
 
 		return $entry;
 	}
@@ -1238,6 +1333,10 @@ class Admin_Page {
 
 		$created = array_flip( array_map( 'strval', array_keys( (array) ( $import['class_ids'] ?? [] ) ) ) );
 		$kept    = [];
+
+		foreach ( (array) ( $import['class_ids'] ?? [] ) as $id ) {
+			$this->created_class_ids[ (string) $id ] = true;
+		}
 		$added   = [];
 		$left    = [];
 
@@ -1278,8 +1377,18 @@ class Admin_Page {
 			$css = $this->append_class_blocks( $current, $kept );
 			$this->save_css( 'classes', $css, $this->parser->parse_classes( $css ), $import );
 		} elseif ( ! empty( $repaired ) || $recreated ) {
-			// Nothing new for the source; the refilled or recreated records still re-earn the retirement stamp.
-			$this->save_css( 'classes', $current, $this->parser->parse_classes( $current ), $import );
+			// Nothing new for the source: only Elementor gained records, so only they are repaired and verified.
+			$restored = [];
+
+			foreach ( array_merge( $repair, $absent ) as $item ) {
+				$id = (string) ( $import['class_ids'][ $this->default_item_name( 'classes', $item ) ] ?? '' );
+
+				if ( '' !== $id ) {
+					$restored[ $id ] = true;
+				}
+			}
+
+			$this->repair_restored_classes( $import, array_keys( $restored ) );
 		}
 
 		return [
@@ -1288,6 +1397,32 @@ class Admin_Page {
 			'left_alone' => empty( $import['failed'] ) ? array_keys( $left ) : [],
 			'failed'     => array_values( (array) ( $import['failed'] ?? [] ) ),
 		];
+	}
+
+	/**
+	 * Elementor class ids Add Missing Defaults created or refilled in this request (id => true); their font stacks are new,
+	 * so the message does not count them as stacks the site already had.
+	 *
+	 * @var array<string,bool>
+	 */
+	private array $created_class_ids = [];
+
+	/**
+	 * After Add Missing Defaults recreated or refilled classes from the source's own definition, and added nothing to the
+	 * source: put the managed font fallback back on those classes only (the import rebuilt their variants without it),
+	 * clear Elementor's cache and verify. The stored source is not rewritten or re-normalised, and no other class, its
+	 * font stack or its manifest entry is touched, even where its stack is stale.
+	 *
+	 * @param array    $import The verified import that created the records.
+	 * @param string[] $ids    The Elementor class ids it created or refilled.
+	 */
+	private function repair_restored_classes( array $import, array $ids ): void {
+		if ( ! empty( $ids ) ) {
+			Plugin::update_settings( $this->repair_font_stacks( Plugin::get_settings(), (array) ( $import['rewritten_variants'] ?? [] ), $ids ) );
+		}
+
+		$this->service->clear_elementor_cache();
+		$this->service->verify_and_stamp_fallback_retirement();
 	}
 
 	/**

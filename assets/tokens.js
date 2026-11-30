@@ -998,11 +998,11 @@
 	var GENERICS = [ 'sans-serif', 'serif', 'monospace', 'cursive', 'system-ui' ];
 	var TYPE_STEPS = {
 		'--text-display': 7,
-		'--text-headline-xl': 6,
-		'--text-headline-lg': 5,
-		'--text-headline-md': 4,
-		'--text-headline-sm': 3,
-		'--text-headline-xs': 2,
+		'--text-heading-xl': 6,
+		'--text-heading-lg': 5,
+		'--text-heading-md': 4,
+		'--text-heading-sm': 3,
+		'--text-heading-xs': 2,
 		'--text-body-3xl': 1.75,
 		'--text-body-2xl': 1.5,
 		'--text-body-xl': 1.25,
@@ -1678,16 +1678,25 @@
 		return !! item.deleted || ( isEditable( item.value ) && ! sameModel( item.value, item.stored ) );
 	}
 
+	/* The fingerprint of what Elementor held when the page loaded, so the save is refused if it changed since. */
+	function withLive( row, item ) {
+		if ( 'string' === typeof item.live ) {
+			row.live = item.live;
+		}
+
+		return row;
+	}
+
 	/* The typed row save_variables expects for one item. */
 	function itemRow( item ) {
 		var model = item.value;
 
 		if ( item.deleted ) {
-			return { op: 'delete', name: item.name };
+			return withLive( { op: 'delete', name: item.name }, item );
 		}
 
 		// A shipped token missing from the source (listed with no model) is added back.
-		var row = { op: item.stored ? 'set' : 'add', name: item.name, kind: model.kind };
+		var row = withLive( { op: item.stored ? 'set' : 'add', name: item.name, kind: model.kind }, item );
 
 		if ( 'alias' === model.kind ) {
 			row.target = model.target;
@@ -1848,12 +1857,35 @@
 				item.value = cloneModel( item.offer );
 			}
 
+			applyElementorState( item, row, true );
+
 			if ( SCALE_MULTIPLIERS[ key ] && ! item.alias && isFluid( item.stored || item.offer ) ) {
 				item.multiplier = SCALE_MULTIPLIERS[ key ][ item.name ] || roundTo( ( item.stored || item.offer ).max / scaleBase( key ).max, 1 ) || 1;
 			}
 
 			tokens.sections[ key ].items.push( item );
 		} );
+	}
+
+	/*
+	 * A token edited in Elementor's Variables manager (row.changedInElementor): the screen shows Elementor's value
+	 * as the saved one when it can edit that kind of value (row.elementor), keeps V4 Studio's copy for Restore, and
+	 * lists the token for the Keep / Restore choice. Nothing about it is an unsaved change. `live` fingerprints what
+	 * Elementor held when the page loaded; every save sends it back, so a later edit there is never overwritten unseen.
+	 */
+	function applyElementorState( item, row, setValue ) {
+		item.live = 'string' === typeof row.live ? row.live : null;
+		item.elementorChanged = !! row.changedInElementor;
+		item.v4copy = item.elementorChanged ? cloneModel( row.model ) : null;
+		item.elementorValue = item.elementorChanged ? String( row.elementorValue || '' ) : '';
+
+		if ( item.elementorChanged && row.elementor ) {
+			item.stored = cloneModel( row.elementor );
+
+			if ( setValue ) {
+				item.value = cloneModel( row.elementor );
+			}
+		}
 	}
 
 	/* After a save, the stored models come from the server; applied items take them as their value. */
@@ -1872,6 +1904,8 @@
 					return;
 				}
 
+				var edited = -1 === applied.indexOf( item.name ) && isChanged( item );
+
 				item.stored = cloneModel( row.model );
 				item.isNew = false;
 				item.def = row['default'] ? cloneModel( row['default'] ) : null;
@@ -1883,6 +1917,9 @@
 				if ( -1 !== applied.indexOf( item.name ) ) {
 					item.value = cloneModel( row.model || item.offer );
 				}
+
+				// An edit still in progress keeps its value; everything else shows what Elementor holds now.
+				applyElementorState( item, row, ! edited );
 			} );
 		} );
 	}
@@ -2069,7 +2106,7 @@
 	 * here or on the server.
 	 */
 	var ROOT_PX = 16;
-	var MIN_PX = { '--button-compact-min-height': 44 };
+	var MIN_PX = { '--min-height-button-compact': 44 };
 
 	function isLengthUnit( unit ) {
 		return 'px' === unit || 'rem' === unit;
@@ -2645,6 +2682,21 @@
 	}
 
 	/*
+	 * A shipped token missing from V4 Studio, offered back and not touched: Add to Variables puts it back, but it is
+	 * not an unsaved edit, so it raises no "Unsaved changes" and no leave prompt.
+	 */
+	function isOfferOnly( item ) {
+		return !! item.offer && ! item.stored && ! item.deleted && sameModel( item.value, item.offer );
+	}
+
+	/* The changes the user made on this screen (offered tokens left as offered are not among them). */
+	function editedChanges() {
+		return allChanges().filter( function ( item ) {
+			return ! isOfferOnly( item );
+		} );
+	}
+
+	/*
 	 * The nearest control before this one that can take focus, for when a focused button is hidden.
 	 * Read from the markup (hidden, disabled, tabindex) rather than from layout, so it does the same
 	 * in any browser.
@@ -2708,7 +2760,7 @@
 
 	/* "Unsaved changes", said once when the first change appears; cleared when none are left. */
 	function announceUnsaved() {
-		var dirty = allChanges().length > 0;
+		var dirty = editedChanges().length > 0;
 
 		if ( dirty !== tokens.dirty ) {
 			tokens.dirty = dirty;
@@ -2717,7 +2769,12 @@
 	}
 
 	function updateSectionState( key ) {
-		var count = sectionChanges( key ).length;
+		var changes = sectionChanges( key );
+		var count = changes.length;
+		var edits = changes.filter( function ( item ) {
+			return ! isOfferOnly( item );
+		} ).length;
+		var offers = count - edits;
 
 		if ( 'palette' === key ) {
 			updateContrast();
@@ -2729,7 +2786,8 @@
 		} );
 
 		$section.toggleClass( 'has-changes', count > 0 );
-		$section.find( '[data-v4studio-tokens-badge]' ).text( count ? sprintf( /* translators: %d: number of changes. */ _n( '%d change', '%d changes', count, 'v4studio' ), count ) : '' ).prop( 'hidden', ! count );
+		// Edits made here are changes; tokens offered back and left as offered are "to add".
+		$section.find( '[data-v4studio-tokens-badge]' ).text( edits ? sprintf( /* translators: %d: number of changes. */ _n( '%d change', '%d changes', edits, 'v4studio' ), edits ) : ( offers ? sprintf( /* translators: %d: number of design tokens missing from V4 Studio, offered back. */ _n( '%d to add', '%d to add', offers, 'v4studio' ), offers ) : '' ) ).prop( 'hidden', ! count );
 		setSaveButton( $section.find( '[data-v4studio-tokens-apply]' ), count > 0 );
 		$section.find( '[data-v4studio-tokens-discard]' ).prop( 'disabled', tokens.saving || ! count );
 		$section.find( '[data-v4studio-tokens-defaults], .v4studio-tokens-reset [data-v4studio-request-reset]' ).prop( 'disabled', tokens.saving || ! hasDefaults );
@@ -3413,19 +3471,79 @@
 
 	function applyItems( items, $status ) {
 		var changed = items.filter( isChanged );
-		var names = changed.map( function ( item ) {
+
+		sendRows( changed.map( itemRow ), changed.map( function ( item ) {
 			return item.name;
+		} ), $status );
+	}
+
+	/* Tokens edited in Elementor's Variables manager, listed for the Keep / Restore choice. */
+	function elementorChangedItems() {
+		return SECTION_KEYS.reduce( function ( items, key ) {
+			return items.concat( tokens.sections[ key ].items.filter( function ( item ) {
+				return item.elementorChanged;
+			} ) );
+		}, [] );
+	}
+
+	function sayElementorChanges() {
+		var items = elementorChangedItems();
+		var $box = $( '[data-v4studio-tokens-elementor]' );
+
+		$box.find( '[data-v4studio-tokens-elementor-keep], [data-v4studio-tokens-elementor-restore]' ).prop( 'disabled', tokens.saving );
+
+		if ( ! items.length ) {
+			$box.prop( 'hidden', true );
+			return;
+		}
+
+		$box.find( '[data-v4studio-tokens-elementor-text]' ).text( sprintf(
+			/* translators: 1: number of design tokens, 2: comma-separated token names, such as "--font-heading, --color-primary". */
+			_n( '%1$d token was changed in Elementor\'s Variables manager: %2$s. This screen shows Elementor\'s value. Keep it, or restore V4 Studio\'s value?', '%1$d tokens were changed in Elementor\'s Variables manager: %2$s. This screen shows Elementor\'s values. Keep them, or restore V4 Studio\'s values?', items.length, 'v4studio' ),
+			items.length,
+			items.map( function ( item ) {
+				return item.name;
+			} ).join( ', ' )
+		) );
+		$box.prop( 'hidden', false );
+	}
+
+	/* Keep: V4 Studio's copy takes the values Elementor holds; nothing is written to Elementor. */
+	function keepElementorValues() {
+		var items = elementorChangedItems();
+
+		sendRows( items.map( function ( item ) {
+			return withLive( { op: 'keep', name: item.name }, item );
+		} ), items.map( function ( item ) {
+			return item.name;
+		} ), $( '[data-v4studio-tokens-elementor-status]' ), __( 'Kept Elementor\'s values. V4 Studio now uses them too.', 'v4studio' ) );
+	}
+
+	/* Restore: V4 Studio's stored values are written back to Elementor. */
+	function restoreV4Values() {
+		var items = elementorChangedItems().filter( function ( item ) {
+			return item.v4copy;
 		} );
 
-		if ( ! changed.length || tokens.saving ) {
+		sendRows( items.map( function ( item ) {
+			return itemRow( $.extend( {}, item, { value: cloneModel( item.v4copy ), stored: item.stored || item.v4copy, deleted: false } ) );
+		} ), items.map( function ( item ) {
+			return item.name;
+		} ), $( '[data-v4studio-tokens-elementor-status]' ) );
+	}
+
+	/* One save of typed rows; `names` are the items it applies (they take the stored value back). */
+	function sendRows( rows, names, $status, doneText ) {
+		if ( ! rows.length || tokens.saving ) {
 			return;
 		}
 
 		tokens.saving = true;
 		SECTION_KEYS.forEach( updateSectionState );
+		sayElementorChanges();
 		setStatus( $status, text( 'loading', 'Working...' ) );
 
-		post( 'save_variables', { revision: tokens.revision, rows: JSON.stringify( changed.map( itemRow ) ) } ).done( function ( response ) {
+		post( 'save_variables', { revision: tokens.revision, rows: JSON.stringify( rows ) } ).done( function ( response ) {
 			var data = response && response.data ? response.data : {};
 			// Elementor's problems, and the tokens it holds that V4 Studio could not take over (adoptionFailed).
 			var failed = ( data.import && Array.isArray( data.import.failed ) ? data.import.failed.length : 0 ) + ( Array.isArray( data.adoptionFailed ) ? data.adoptionFailed.length : 0 );
@@ -3439,7 +3557,8 @@
 			} );
 			refreshStored( tokens.rows, names );
 			SECTION_KEYS.forEach( renderSection );
-			setStatus( $status, failed ? sprintf( /* translators: %d: number of problems Elementor reported. */ _n( 'Applied. Elementor reported %d problem.', 'Applied. Elementor reported %d problems.', failed, 'v4studio' ), failed ) : __( 'Applied to Elementor.', 'v4studio' ), failed > 0 );
+			sayElementorChanges();
+			setStatus( $status, failed ? sprintf( /* translators: %d: number of problems Elementor reported. */ _n( 'Applied. Elementor reported %d problem.', 'Applied. Elementor reported %d problems.', failed, 'v4studio' ), failed ) : ( doneText || __( 'Applied to Elementor.', 'v4studio' ) ), failed > 0 );
 		} ).fail( function ( xhr ) {
 			var data = xhr && xhr.responseJSON && xhr.responseJSON.data ? xhr.responseJSON.data : {};
 
@@ -3452,6 +3571,7 @@
 				}
 			} );
 			SECTION_KEYS.forEach( renderSection );
+			sayElementorChanges();
 			setStatus( $status, data.message || 'Could not apply. Nothing was changed.', true );
 		} );
 	}
@@ -3948,10 +4068,19 @@
 		initMeasureDrag( $root );
 
 		$( window ).on( 'beforeunload', function () {
-			return allChanges().length ? __( 'You have changes that are not applied.', 'v4studio' ) : undefined;
+			return editedChanges().length ? __( 'You have changes that are not applied.', 'v4studio' ) : undefined;
+		} );
+
+		$root.on( 'click', '[data-v4studio-tokens-elementor-keep]', function () {
+			keepElementorValues();
+		} );
+
+		$root.on( 'click', '[data-v4studio-tokens-elementor-restore]', function () {
+			restoreV4Values();
 		} );
 
 		sayMissing();
+		sayElementorChanges();
 		tokens.ready = true;
 	}
 

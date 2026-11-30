@@ -48,8 +48,8 @@ final class Default_Design_System {
 		'--padding-button-y',
 		'--padding-button-compact-x',
 		'--padding-button-compact-y',
-		'--button-min-height',
-		'--button-compact-min-height',
+		'--min-height-button',
+		'--min-height-button-compact',
 		'--padding-input-x',
 		'--padding-input-y',
 		'--gap-section',
@@ -68,6 +68,14 @@ final class Default_Design_System {
 
 	private CSS_Parser $parser;
 	private Elementor_Design_System_Service $service;
+
+	/**
+	 * Layout Widths this install would have taken back at zero or less, label => the shipped item. They fall back to
+	 * the shipped value instead (reset_refused_widths()). Filled by adopt_owned_values() and saved_variable_items().
+	 *
+	 * @var array<string,array<string,mixed>>
+	 */
+	private array $refused_widths = [];
 
 	public function __construct( CSS_Parser $parser, Elementor_Design_System_Service $service ) {
 		$this->parser = $parser;
@@ -209,13 +217,19 @@ final class Default_Design_System {
 		}
 
 		// After a reinstall, the values Elementor holds for V4 Studio's own variables are the ones to install and check.
-		$adopted = $this->adopt_owned_values( $settings, $defaults['variables']['items'] );
+		$this->refused_widths = [];
+		$adopted              = $this->adopt_owned_values( $settings, $defaults['variables']['items'] );
 		$saved   = [];
 
 		// Otherwise the values saved for this site are: a token edited on the Tokens screen before the install was confirmed.
 		$variable_items  = [] === $adopted ? $this->saved_variable_items( $settings, $defaults['variables']['items'], $saved ) : (array) $settings['last_variables']['items'];
+		$width_reset     = [] === $this->refused_widths ? [] : $this->reset_refused_widths( $settings );
 		$accepted        = $this->agreed_customisations( $settings, $defaults['variables']['items'] );
 		$variable_import = $this->service->import_variables_verified( $variable_items, false, null, null, $accepted );
+
+		if ( [] !== $width_reset ) {
+			$variable_import['width_reset'] = $width_reset;
+		}
 
 		if ( [] !== $adopted ) {
 			$variable_import['adopted'] = array_keys( $adopted );
@@ -232,7 +246,8 @@ final class Default_Design_System {
 		$settings['last_import']['classes'] = $class_import;
 
 		$succeeded = $this->import_succeeded( $variable_import ) && $this->import_succeeded( $class_import );
-		$wrote     = ! empty( $variable_import['imported'] ) || ! empty( $class_import['imported'] );
+		// A Layout Width put back to its shipped value was written to Elementor too, so its generated CSS is cleared as well.
+		$wrote     = ! empty( $variable_import['imported'] ) || ! empty( $class_import['imported'] ) || [] !== $width_reset;
 
 		if ( $succeeded ) {
 			$settings['defaults_imported'] = self::VERSION;
@@ -418,6 +433,12 @@ final class Default_Design_System {
 				continue;
 			}
 
+			// A Layout Width of zero or less is not taken back: it falls back to the shipped value, as the Tokens screen would refuse it.
+			if ( $this->is_layout_width( $name ) && ! Design_Token_Value::above_zero( $value ) ) {
+				$this->refused_widths[ $label ] = $variable;
+				continue;
+			}
+
 			$candidate = $this->with_declaration( $css, $name, $value );
 
 			if ( null === $candidate || $this->declared_value( $candidate, $name ) !== $value ) {
@@ -532,11 +553,58 @@ final class Default_Design_System {
 				continue;
 			}
 
+			// A Layout Width of zero or less is not kept either; the shipped value is installed and checked instead.
+			if ( $this->is_layout_width( $name ) && ! Design_Token_Value::above_zero( $value ) ) {
+				$this->refused_widths[ $label ] = $variable;
+				continue;
+			}
+
 			$variables[ $index ]['value'] = $value;
 			$saved[]                      = $label;
 		}
 
 		return $variables;
+	}
+
+	/** Is this one of the Layout Width variables, which must be larger than zero? */
+	private function is_layout_width( string $name ): bool {
+		return 0 === strpos( $name, '--layout-width-' );
+	}
+
+	/**
+	 * Put the refused Layout Widths back to their shipped values: in the stored source, where a saved value declared one,
+	 * and in Elementor, on the record V4 Studio owns (both callers only refuse a value from such a record). The verified
+	 * import that follows then installs and checks the shipped value. A write Elementor refuses leaves that check failing,
+	 * so the install stays retryable, as for any other failure.
+	 *
+	 * @param array<string,mixed> $settings The settings being installed, changed in place when the source declared one.
+	 * @return string[] The labels put back.
+	 */
+	private function reset_refused_widths( array &$settings ): array {
+		$css = (string) ( $settings['variables_css'] ?? '' );
+
+		foreach ( $this->refused_widths as $variable ) {
+			$name    = (string) ( $variable['name'] ?? '' );
+			$shipped = trim( (string) ( $variable['value'] ?? '' ) );
+
+			if ( '' !== $name && $this->declared_value( $css, $name ) !== $shipped ) {
+				$css = $this->with_declaration( $css, $name, $shipped ) ?? $css;
+			}
+		}
+
+		if ( $css !== (string) ( $settings['variables_css'] ?? '' ) ) {
+			$parsed = $this->parser->parse_variables( $css );
+
+			if ( empty( $parsed['skipped'] ) && empty( $parsed['errors'] ) ) {
+				$settings['variables_css']                 = $css;
+				$settings['last_variables']                = $parsed;
+				$settings['fallback_payload']['variables'] = $parsed['items'];
+			}
+		}
+
+		$this->service->import_variables_verified( array_values( $this->refused_widths ), true );
+
+		return array_keys( $this->refused_widths );
 	}
 
 	/** Does a value saved for this site pass the Tokens screen's check for this variable type? */
@@ -754,10 +822,11 @@ final class Default_Design_System {
 			: '';
 		$outcome = $this->retry_outcome();
 
+		// The variables and classes writes each run before success is judged, so one may already have changed Elementor.
 		echo '<div class="notice notice-warning" data-v4studio-defaults-retry><p><strong>' . esc_html__( 'V4 Studio could not finish installing its default design system.', 'v4studio' ) . '</strong> ';
 		/* translators: %s: the step that was not confirmed, "variables" or "classes". */
 		echo esc_html( sprintf( __( 'The %s step was not confirmed.', 'v4studio' ), $step ) );
-		echo ' ' . esc_html__( 'Your existing design system and settings were not changed.', 'v4studio' ) . ' ' . esc_html( $kept ) . ' ' . esc_html( $when ) . '</p>';
+		echo ' ' . esc_html__( 'Some changes may already have been applied. V4 Studio will recheck the design system when it retries.', 'v4studio' ) . ' ' . esc_html( $kept ) . ' ' . esc_html( $when ) . '</p>';
 
 		if ( ! empty( $retry['reasons'] ) ) {
 			echo '<p>' . esc_html( (string) $retry['reasons'][0] ) . '</p>';

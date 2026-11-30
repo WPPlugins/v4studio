@@ -154,6 +154,248 @@ final class Design_Token_Value {
 	}
 
 	/**
+	 * Is a size larger than zero? Used for the Layout Widths: on the Tokens screen, on import, and when an install takes
+	 * values back from Elementor.
+	 *
+	 * A fixed size or a plain number is compared; a fluid size needs both ends above zero. An expression is refused only
+	 * when it is sure to be zero or less: a bare value; a clamp() whose minimum is; a min() with any argument that is; a
+	 * max() whose arguments all are; a calc() whose terms add up, unit by unit (rem counted as 16px), to zero or less, as
+	 * in calc(2rem * -1). Anything that depends on a variable, or mixes units of opposite signs, can be larger than zero
+	 * and is accepted: clamp(20rem, calc(-.5vw + 30rem), 40rem), calc(100% - 2rem), max(20rem, var(--size-3xl)).
+	 */
+	public static function above_zero( string $value ): bool {
+		$model = self::describe( $value );
+
+		if ( 'size' === $model['kind'] && 'fixed' === $model['mode'] ) {
+			return (float) $model['number'] > 0;
+		}
+
+		if ( 'size' === $model['kind'] && 'fluid' === $model['mode'] ) {
+			return (float) $model['min'] > 0 && (float) $model['max'] > 0;
+		}
+
+		if ( 'number' === $model['kind'] ) {
+			return (float) $model['value'] > 0;
+		}
+
+		return -1 !== self::sign_of( trim( $value ), 0 );
+	}
+
+	/** 1 when an expression is sure to be larger than zero, -1 when it is sure to be zero or less, 0 when that cannot be told. */
+	private static function sign_of( string $expression, int $depth ): int {
+		$expression = trim( $expression );
+
+		if ( $depth > self::MAX_DEPTH || '' === $expression ) {
+			return 0;
+		}
+
+		if ( preg_match( '/^([+-]?(?:\d+\.?\d*|\.\d+))(?:' . implode( '|', array_map( 'preg_quote', self::UNITS ) ) . ')?$/', $expression, $match ) ) {
+			return (float) $match[1] > 0 ? 1 : -1;
+		}
+
+		if ( ! preg_match( '/^(clamp|min|max|calc)\((.*)\)$/s', $expression, $match ) ) {
+			return 0; // var(), another function, or text that is not a size.
+		}
+
+		if ( 'calc' === $match[1] ) {
+			return self::calc_sign( $match[2] );
+		}
+
+		$signs = [];
+
+		foreach ( self::split_arguments( $match[2] ) as $argument ) {
+			$signs[] = self::sign_of( $argument, $depth + 1 );
+		}
+
+		if ( 'clamp' === $match[1] ) {
+			// clamp(MIN, VAL, MAX) is never below MIN.
+			return 3 === count( $signs ) ? $signs[0] : 0;
+		}
+
+		$distinct = array_values( array_unique( $signs ) );
+
+		if ( 'min' === $match[1] ) {
+			return in_array( -1, $signs, true ) ? -1 : ( [ 1 ] === $distinct ? 1 : 0 );
+		}
+
+		return in_array( 1, $signs, true ) ? 1 : ( [ -1 ] === $distinct ? -1 : 0 );
+	}
+
+	/** A function's comma-separated arguments, split at the top level only. */
+	private static function split_arguments( string $inner ): array {
+		$arguments = [];
+		$level     = 0;
+		$current   = '';
+
+		foreach ( str_split( $inner ) as $character ) {
+			if ( '(' === $character ) {
+				$level++;
+			} elseif ( ')' === $character ) {
+				$level--;
+			} elseif ( ',' === $character && 0 === $level ) {
+				$arguments[] = $current;
+				$current     = '';
+				continue;
+			}
+
+			$current .= $character;
+		}
+
+		$arguments[] = $current;
+
+		return $arguments;
+	}
+
+	/**
+	 * The sign of a calc() made only of numbers, units, + - * / and brackets: each unit's total is worked out (rem as 16px),
+	 * and the result is sure only when every total has the same sign. Anything else (a variable, a nested function) is 0.
+	 */
+	private static function calc_sign( string $inner ): int {
+		$tokens = [];
+		$offset = 0;
+		$length = strlen( $inner );
+
+		while ( $offset < $length ) {
+			if ( ! preg_match( '/\G\s*(?:([+-]?(?:\d+\.?\d*|\.\d+))([a-z%]*)|([-+*\/()]))\s*/i', $inner, $match, 0, $offset ) || '' === $match[0] ) {
+				return 0;
+			}
+
+			$offset  += strlen( $match[0] );
+			$tokens[] = isset( $match[3] ) && '' !== $match[3] ? [ 'op', $match[3] ] : [ 'num', (float) $match[1], strtolower( $match[2] ) ];
+		}
+
+		$position = 0;
+		$terms    = self::calc_sum( $tokens, $position, 0 );
+
+		if ( null === $terms || count( $tokens ) !== $position ) {
+			return 0;
+		}
+
+		$terms = array_filter( $terms, static fn( float $total ): bool => abs( $total ) > 1e-9 );
+
+		if ( [] === $terms ) {
+			return -1;
+		}
+
+		$positive = count( array_filter( $terms, static fn( float $total ): bool => $total > 0 ) );
+
+		return count( $terms ) === $positive ? 1 : ( 0 === $positive ? -1 : 0 );
+	}
+
+	/** @return array<string,float>|null unit => total. */
+	private static function calc_sum( array $tokens, int &$position, int $depth ): ?array {
+		$terms = self::calc_product( $tokens, $position, $depth );
+
+		while ( null !== $terms && isset( $tokens[ $position ] ) && 'op' === $tokens[ $position ][0] && in_array( $tokens[ $position ][1], [ '+', '-' ], true ) ) {
+			$sign = '-' === $tokens[ $position ][1] ? -1.0 : 1.0;
+			$position++;
+			$next = self::calc_product( $tokens, $position, $depth );
+
+			if ( null === $next ) {
+				return null;
+			}
+
+			foreach ( $next as $unit => $total ) {
+				$terms[ $unit ] = ( $terms[ $unit ] ?? 0.0 ) + $sign * $total;
+			}
+		}
+
+		return $terms;
+	}
+
+	/** @return array<string,float>|null */
+	private static function calc_product( array $tokens, int &$position, int $depth ): ?array {
+		$terms = self::calc_factor( $tokens, $position, $depth );
+
+		while ( null !== $terms && isset( $tokens[ $position ] ) && 'op' === $tokens[ $position ][0] && in_array( $tokens[ $position ][1], [ '*', '/' ], true ) ) {
+			$divide = '/' === $tokens[ $position ][1];
+			$position++;
+			$next = self::calc_factor( $tokens, $position, $depth );
+
+			if ( null === $next ) {
+				return null;
+			}
+
+			$by = self::calc_scalar( $next );
+
+			if ( $divide ) {
+				if ( null === $by || abs( $by ) < 1e-9 ) {
+					return null;
+				}
+
+				$by = 1 / $by;
+			} elseif ( null === $by ) {
+				// A number times a size: only one side may carry a unit.
+				$by = self::calc_scalar( $terms );
+
+				if ( null === $by ) {
+					return null;
+				}
+
+				$terms = $next;
+			}
+
+			foreach ( $terms as $unit => $total ) {
+				$terms[ $unit ] = $total * $by;
+			}
+		}
+
+		return $terms;
+	}
+
+	/** The number a unitless term stands for, or null when it carries a unit. */
+	private static function calc_scalar( array $terms ): ?float {
+		return [] === array_diff( array_keys( $terms ), [ '' ] ) ? (float) ( $terms[''] ?? 0.0 ) : null;
+	}
+
+	/** @return array<string,float>|null */
+	private static function calc_factor( array $tokens, int &$position, int $depth ): ?array {
+		$token = $tokens[ $position ] ?? null;
+
+		if ( null === $token || $depth > self::MAX_DEPTH ) {
+			return null;
+		}
+
+		$position++;
+
+		if ( 'num' === $token[0] ) {
+			if ( '' !== $token[2] && ! in_array( $token[2], self::UNITS, true ) ) {
+				return null;
+			}
+
+			return 'rem' === $token[2] ? [ 'px' => $token[1] * self::ROOT_PX ] : [ $token[2] => $token[1] ];
+		}
+
+		if ( '(' === $token[1] ) {
+			$terms = self::calc_sum( $tokens, $position, $depth + 1 );
+
+			if ( null === $terms || [ 'op', ')' ] !== ( $tokens[ $position ] ?? null ) ) {
+				return null;
+			}
+
+			$position++;
+
+			return $terms;
+		}
+
+		if ( '-' === $token[1] || '+' === $token[1] ) {
+			$terms = self::calc_factor( $tokens, $position, $depth + 1 );
+
+			if ( null === $terms || '+' === $token[1] ) {
+				return $terms;
+			}
+
+			foreach ( $terms as $unit => $total ) {
+				$terms[ $unit ] = -$total;
+			}
+
+			return $terms;
+		}
+
+		return null;
+	}
+
+	/**
 	 * What a stored value is, as a form row model. The browser never parses CSS: it edits these
 	 * fields and the server rebuilds the value. `custom` is shown as stored.
 	 *

@@ -822,21 +822,28 @@
 				}
 			} );
 
-			// Before the tools' own handlers (capture), so the dialog is closed when they run and move focus.
-			document.addEventListener( 'click', function ( event ) {
-				var tool = event.target && event.target.closest ? event.target.closest( '[data-v4studio-classes-tool]' ) : null;
-
-				if ( ! tool || ! dialog.contains( tool ) || tool.disabled ) {
-					return;
-				}
-
+			var shutForTool = function () {
 				shut( false );
 				window.setTimeout( function () {
 					if ( opened && ( document.activeElement === document.body || dialog.contains( document.activeElement ) ) ) {
 						opened.focus();
 					}
 				}, 0 );
+			};
+
+			// Before the tools' own handlers (capture), so the dialog is closed when they run and move focus. A tool that
+			// asks first (data-v4studio-classes-tool-asks) keeps the dialog open while it asks, so a Cancel leaves the
+			// dialog as it was; it announces v4studio-classes-tool-start once confirmed, and the dialog closes then.
+			document.addEventListener( 'click', function ( event ) {
+				var tool = event.target && event.target.closest ? event.target.closest( '[data-v4studio-classes-tool]' ) : null;
+
+				if ( ! tool || ! dialog.contains( tool ) || tool.disabled || tool.hasAttribute( 'data-v4studio-classes-tool-asks' ) ) {
+					return;
+				}
+
+				shutForTool();
 			}, true );
+			document.addEventListener( 'v4studio-classes-tool-start', shutForTool );
 		}
 
 		if ( ! section ) {

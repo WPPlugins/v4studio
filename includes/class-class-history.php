@@ -9,14 +9,13 @@
  * The hash is of the class's parsed definition: every variant (media query and state) with its declarations in
  * source order, whitespace normalised. It is computed from the stored source text through the plugin's own
  * parser, never through Elementor's converter, so it does not move with Elementor versions.
- * The file is built with Class_History::build() (in this class) from two inputs, oldest first:
- * defaults/class-history/classes-1.0.0.css (V4 Studio 1.0.0's class stylesheet), then defaults/classes.css.
- * With the plugin active (for example through `wp eval`):
+ * The file is built with Class_History::build() (in this class), one input per public release, oldest first. The history
+ * started fresh in 1.1.1, when the classes and tokens took their full-word names, so today its one input is
+ * defaults/classes.css (tools/build-class-history.php writes it):
  *
  *     $p = new \V4STUDIO\CSS_Parser( new \V4STUDIO\Validator() );
  *     \V4STUDIO\Class_History::build( [
- *         '1.0.0' => $p->parse_classes( file_get_contents( V4STUDIO_DIR . 'defaults/class-history/classes-1.0.0.css' ) )['items'],
- *         '1.1.0' => $p->parse_classes( file_get_contents( V4STUDIO_DIR . 'defaults/classes.css' ) )['items'],
+ *         '1.1.1' => $p->parse_classes( file_get_contents( V4STUDIO_DIR . 'defaults/classes.css' ) )['items'],
  *     ] );
  *
  * defaults/class-history.json holds that result, one class per line.

@@ -307,9 +307,11 @@ trait Admin_Import_Helpers {
 	 * deliberately LEFT ALONE, so they are informational, not failures.
 	 *
 	 * @param array<string,mixed> $settings
+	 * @param string[]|null       $only_class_ids Limit the repair to these Elementor class ids (Add Missing Defaults'
+	 *                                            recreated or refilled records); null repairs every class.
 	 * @return array<string,mixed>
 	 */
-	private function repair_font_stacks( array $settings, array $rewritten_variants = [] ): array {
+	private function repair_font_stacks( array $settings, array $rewritten_variants = [], ?array $only_class_ids = null ): array {
 		if ( ! class_exists( '\\Elementor\\Plugin' ) ) {
 			return $settings;
 		}
@@ -320,7 +322,7 @@ trait Admin_Import_Helpers {
 
 		try {
 			// The settings being saved, not the stored ones: save_css() calls this before it stores them.
-			$result = $this->service->repair_font_stacks( $manifest, $rewritten_variants, is_string( $settings['variables_css'] ?? null ) ? $settings['variables_css'] : null );
+			$result = $this->service->repair_font_stacks( $manifest, $rewritten_variants, is_string( $settings['variables_css'] ?? null ) ? $settings['variables_css'] : null, $only_class_ids );
 		} catch ( \Throwable $error ) {
 			return $settings;
 		}

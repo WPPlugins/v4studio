@@ -2,9 +2,9 @@
 /**
  * Plugin Name: V4 Studio for Elementor
  * Description: Set your colors, fonts, spacing and brand details once in Elementor V4, then reuse them everywhere with ready-made global classes.
- * Version: 1.1.0
- * Author: V4 Studio
- * Author URI: https://v4.studio/
+ * Version: 1.1.1
+ * Author: Webraders
+ * Author URI: https://webraders.com/
  * Requires at least: 6.8
  * Requires PHP: 7.4
  * Requires Plugins: elementor
@@ -13,7 +13,7 @@
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: v4studio
- * Copyright: Copyright (c) 2026 v4.studio. The plugin and its bundled images are licensed under GPLv2 or later.
+ * Copyright: Copyright © 2026 Webraders. The plugin and its bundled images are licensed under GPLv2 or later.
  *
  * @package V4STUDIO
  */
@@ -25,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // On PHP 7.4, str_contains(), str_starts_with() and str_ends_with() come from WordPress core
 // (wp-includes/compat.php, since 5.9; this plugin requires 6.8), so the plugin declares no global functions.
 
-define( 'V4STUDIO_VERSION', '1.1.0' );
+define( 'V4STUDIO_VERSION', '1.1.1' );
 define( 'V4STUDIO_FILE', __FILE__ );
 define( 'V4STUDIO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'V4STUDIO_URL', plugin_dir_url( __FILE__ ) );
@@ -82,6 +82,7 @@ add_action(
 		require_once V4STUDIO_DIR . 'includes/admin/class-tokens-screen.php';
 		require_once V4STUDIO_DIR . 'includes/class-admin-page.php';
 		require_once V4STUDIO_DIR . 'includes/class-plugin.php';
+		require_once V4STUDIO_DIR . 'includes/class-names-update-notice.php';
 
 		/*
 		 * Site-wide services, each registered on its own rather than from Plugin::register(), because they act
@@ -104,6 +105,9 @@ add_action(
 
 		// The Tokens screen and its save endpoint.
 		\V4STUDIO\Tokens_Screen::instance()->register();
+
+		// "Update V4 Studio Pro" while an add-on still uses the earlier class and token names (see the class).
+		( new \V4STUDIO\Names_Update_Notice() )->register();
 
 		\V4STUDIO\Plugin::instance()->register();
 	}

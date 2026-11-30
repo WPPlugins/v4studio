@@ -282,9 +282,17 @@
 	 * Actions: Restore Shipped Classes, tabs, verify
 	 * ---------------------------------------------------------------- */
 
-	function runButton( $button, action, data, confirmText, done ) {
+	/*
+	 * start runs only once the action goes ahead (after the confirm, when there is one), so a Cancel leaves the screen
+	 * as it was: no "Working..." that nothing clears.
+	 */
+	function runButton( $button, action, data, confirmText, done, start ) {
 		if ( confirmText && ! window.confirm( confirmText ) ) {
 			return;
+		}
+
+		if ( start ) {
+			start();
 		}
 
 		$button.prop( 'disabled', true );
@@ -437,9 +445,12 @@
 		$( document ).on( 'click', '[data-v4studio-restore-classes]', function () {
 			var $status = $( '[data-v4studio-restore-classes-status]' );
 
-			$status.text( text( 'loading', 'Working...' ) );
 			runButton( $( this ), 'reset_design_system', { field: 'classes' }, text( 'restoreAllConfirm', 'Restore every class to the version V4 Studio ships with? Changes made to these classes in Elementor will be replaced.' ), function ( ok, message ) {
 				$status.text( message || ( ok ? text( 'classesRestored', 'Classes restored.' ) : text( 'restoreFailed', 'Could not restore the classes.' ) ) );
+			}, function () {
+				// Confirmed: the Details dialog, left open while it asked (data-v4studio-classes-tool-asks), closes now.
+				announce( 'v4studio-classes-tool-start' );
+				$status.text( text( 'loading', 'Working...' ) );
 			} );
 		} );
 
@@ -466,7 +477,8 @@
 						if ( verified.retire ) {
 							removeBackupNotice();
 						}
-					} else {
+					} else if ( data && data.classes && ( ( data.classes.added || [] ).length || ( data.classes.repaired || [] ).length ) ) {
+						// Nothing was verified (Elementor could not be read): the card only loses the classes this add created.
 						announce( 'v4studio-classes-defaults-added' );
 					}
 				}
@@ -627,6 +639,12 @@
 
 			if ( ! file ) {
 				$status.text( text( 'chooseFile', 'Choose a JSON export file first.' ) );
+				return;
+			}
+
+			// The server's limit, checked before the file is read.
+			if ( file.size > 10 * 1024 * 1024 ) {
+				$status.text( text( 'fileTooLarge', 'The uploaded JSON file exceeds the 10 MB import limit.' ) );
 				return;
 			}
 

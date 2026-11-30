@@ -400,7 +400,7 @@ class Elementor_Design_System_Service {
 	}
 
 	/**
-	 * One line per class for a removal record: `link-inverse (:focus)`, `btn-text (padding)`, `badge-base`.
+	 * One line per class for a removal record: `link-inverse (:focus)`, `button-text (padding)`, `badge-base`.
 	 *
 	 * @return array<string,string> label => description.
 	 */
@@ -1203,8 +1203,9 @@ class Elementor_Design_System_Service {
 	 *                                        saved one. save_css() repairs BEFORE it stores, so without this a
 	 *                                        font token change was judged against the old stack and left every
 	 *                                        managed fallback stale until the next class write.
+	 * @param string[]|null $only_class_ids   Limit the repair to these Elementor class ids; null repairs every class.
 	 */
-	public function repair_font_stacks( array $manifest, array $rewritten_variants = [], ?string $variables_css = null ): array {
+	public function repair_font_stacks( array $manifest, array $rewritten_variants = [], ?string $variables_css = null, ?array $only_class_ids = null ): array {
 		$variables = $this->variables_service();
 		$classes = $this->global_classes_service();
 
@@ -1244,7 +1245,7 @@ class Elementor_Design_System_Service {
 			}
 		}
 
-		return $classes->repair_font_stacks( $tokens, $names, $stored, $manifest, $rewritten_variants );
+		return $classes->repair_font_stacks( $tokens, $names, $stored, $manifest, $rewritten_variants, $only_class_ids );
 	}
 
 	/**
@@ -1410,7 +1411,7 @@ class Elementor_Design_System_Service {
 	 *
 	 * 2. A `dimensions` value whose four sides are equal is that one size. A source `padding: var(--x)` is
 	 * previewed as one size, while a record written before held all four sides (padding-none, margin-none,
-	 * padding-card and container-default, for example). They render the same.
+	 * padding-card and container-base, for example). They render the same.
 	 *
 	 * @param array                $items Elementor's class records, by id.
 	 * @param array<string,string> $names Variable id → `--name`.

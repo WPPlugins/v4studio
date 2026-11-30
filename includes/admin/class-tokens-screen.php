@@ -299,6 +299,13 @@ final class Tokens_Screen {
 					<?php $this->help_source( 'v4studio-tokens-help-apply', $apply_help ); ?>
 					<?php $this->help_source( 'v4studio-tokens-help-apply-all', $apply_all_help ); ?>
 					<?php $this->help_source( 'v4studio-tokens-help-reset-all', $reset_all_help ); ?>
+					<?php /* Shown only while tokens edited in Elementor's Variables manager differ from V4 Studio's copy (tokens.js). */ ?>
+					<div class="v4studio-tokens-elementor-changes" data-v4studio-tokens-elementor hidden>
+						<p data-v4studio-tokens-elementor-text></p>
+						<button type="button" class="button button-primary" data-v4studio-tokens-elementor-keep><?php esc_html_e( 'Keep Elementor\'s Values', 'v4studio' ); ?></button>
+						<button type="button" class="button" data-v4studio-tokens-elementor-restore><?php esc_html_e( 'Restore V4 Studio\'s Values', 'v4studio' ); ?></button>
+						<span class="v4studio-tokens-status" data-v4studio-tokens-elementor-status role="status" aria-live="polite"></span>
+					</div>
 					<div class="v4studio-tokens-accordions">
 						<?php foreach ( $sections as $key => $section ) : ?>
 							<?php $open = $first === $key; ?>
@@ -784,9 +791,23 @@ final class Tokens_Screen {
 
 		$rows = $this->sanitize_rows( $rows );
 
+		// A token changed in Elementor's Variables manager after this page loaded is never overwritten unseen.
+		$stale = $this->variable_form_stale_rows( $rows );
+
+		if ( ! empty( $stale ) ) {
+			wp_send_json_error(
+				[
+					/* translators: %s: comma-separated variable names, such as "--font-heading, --color-primary". */
+					'message' => sprintf( __( 'These tokens were changed in Elementor after this page loaded, so nothing was saved: %s. Reload the page to see Elementor\'s values.', 'v4studio' ), implode( ', ', $stale ) ),
+					'stale'   => $stale,
+				],
+				409
+			);
+		}
+
 		$applied = $this->apply_variable_form_rows( $css, $rows );
 
-		if ( ! empty( $applied['errors'] ) || ( empty( $applied['changed'] ) && empty( $applied['deleted'] ) ) ) {
+		if ( ! empty( $applied['errors'] ) || ( empty( $applied['changed'] ) && empty( $applied['deleted'] ) && empty( $applied['kept'] ) ) ) {
 			wp_send_json_error(
 				[
 					'message' => empty( $applied['errors'] ) ? __( 'There are no changes to save.', 'v4studio' ) : __( 'Some values could not be saved. Nothing was changed.', 'v4studio' ),
@@ -827,6 +848,7 @@ final class Tokens_Screen {
 		// No retirement stamp while an adopted token is in the source but not yet V4 Studio's to manage.
 		$result = $this->write_variable_form_changes( $css, $applied, $adoption['converged'] );
 
+		$result['kept']           = array_values( (array) ( $applied['kept'] ?? [] ) );
 		$result['adopted']        = $adoption['adopted'];
 		$result['adoptionFailed'] = $adoption['failed'];
 

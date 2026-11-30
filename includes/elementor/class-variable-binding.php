@@ -72,8 +72,8 @@ class Variable_Binding {
 	 *
 	 * WHY THIS EXISTS AS ONE FUNCTION
 	 * A class does not have "a" border-color. It has one per (breakpoint, state), and each of
-	 * those has its OWN source declaration. `.btn-ghost { border-color: var(--color-transparent) }`
-	 * and `.btn-ghost:hover { border-color: transparent }` are two different declarations, and
+	 * those has its OWN source declaration. `.button-ghost { border-color: var(--color-transparent) }`
+	 * and `.button-ghost:hover { border-color: transparent }` are two different declarations, and
 	 * the second is a literal because the author wrote a literal.
 	 *
 	 * Collapsing them is not a rounding error, it inverts the result: the hover literal gets
