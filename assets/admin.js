@@ -386,7 +386,72 @@
 		$( '[data-v4studio-restore-classes-status]' ).before( $line );
 	}
 
+	/*
+	 * After a Verify that found font fallbacks removed earlier (saved opt-outs) that Elementor holds again: one line
+	 * naming those classes, with Keep It (V4 Studio manages the declaration again) and Remove It (it is removed from
+	 * Elementor). Only those classes are changed.
+	 */
+	function fontOptoutsLine( optouts ) {
+		$( '[data-v4studio-font-optouts]' ).remove();
+
+		if ( ! optouts || ! Array.isArray( optouts.labels ) || ! optouts.labels.length ) {
+			return;
+		}
+
+		var $line = $( '<p class="v4studio-classes-card-removals" data-v4studio-font-optouts></p>' ).text( optouts.message || '' );
+
+		$( '<button type="button" class="button" data-v4studio-resolve-font-optouts="keep"></button>' ).text( text( 'keepIt', 'Keep It' ) ).data( 'labels', optouts.labels ).appendTo( $line.append( ' ' ) );
+		$( '<button type="button" class="button v4studio-button-danger" data-v4studio-resolve-font-optouts="remove"></button>' ).text( text( 'removeIt', 'Remove It' ) ).data( 'labels', optouts.labels ).appendTo( $line.append( ' ' ) );
+		$( '[data-v4studio-restore-classes-status]' ).before( $line );
+	}
+
 	function initActions() {
+		$( document ).on( 'click', '[data-v4studio-resolve-font-optouts]', function () {
+			var $button = $( this );
+			var choice = String( $button.attr( 'data-v4studio-resolve-font-optouts' ) );
+			var labels = $button.data( 'labels' ) || [];
+			var $status = $( '[data-v4studio-restore-classes-status]' );
+			var names = labels.map( function ( label ) {
+				return '.' + label;
+			} ).join( ', ' );
+			var ask = 'remove' === choice
+				? text( 'removeItConfirm', 'Remove the font-family declaration from %s in Elementor? The class then uses its font variable without the fallback. Every other class is left as it is.' )
+				: text( 'keepItConfirm', 'Keep the font-family Elementor holds on %s? V4 Studio manages it again and stops reporting it. Every other class is left as it is.' );
+
+			if ( ! labels.length || ! window.confirm( ask.replace( '%s', names ) ) ) {
+				return;
+			}
+
+			$button.closest( '[data-v4studio-font-optouts]' ).find( 'button' ).prop( 'disabled', true );
+			$status.text( text( 'loading', 'Working...' ) );
+
+			post( 'resolve_font_optouts', { labels: labels, choice: choice } ).done( function ( response ) {
+				var data = response && response.data ? response.data : {};
+
+				$status.text( responseMessage( response, text( 'optoutsFailed', 'Could not change the font fallback. Nothing was changed.' ) ) );
+				fontOptoutsLine( data.font_optouts );
+
+				if ( response && response.success ) {
+					// The handler verified again: the card's state follows that result, as after Verify.
+					announce( 'v4studio-classes-verified', { ok: !! data.ok, missing: parseInt( data.missing, 10 ) || 0 } );
+
+					if ( data.retire ) {
+						removeBackupNotice();
+					}
+				}
+			} ).fail( function ( xhr ) {
+				var data = xhr && xhr.responseJSON && xhr.responseJSON.data ? xhr.responseJSON.data : {};
+
+				$status.text( responseMessage( xhr, text( 'optoutsFailed', 'Could not change the font fallback. Nothing was changed.' ) ) );
+
+				if ( undefined !== data.font_optouts ) {
+					fontOptoutsLine( data.font_optouts );
+				} else {
+					$button.closest( '[data-v4studio-font-optouts]' ).find( 'button' ).prop( 'disabled', false );
+				}
+			} );
+		} );
+
 		$( document ).on( 'click', '[data-v4studio-keep-elementor-classes]', function () {
 			var $button = $( this );
 			var labels = $button.data( 'labels' ) || [];
@@ -472,6 +537,7 @@
 					// The add verified again: the card and the removals line redraw from that result, as after Verify.
 					if ( verified ) {
 						elementorRemovalsLine( verified.removals );
+						fontOptoutsLine( verified.font_optouts );
 						announce( 'v4studio-classes-verified', { ok: !! verified.ok, missing: parseInt( verified.missing, 10 ) || 0 } );
 
 						if ( verified.retire ) {
@@ -530,6 +596,7 @@
 
 				$status.text( data.message || '' );
 				elementorRemovalsLine( data.removals );
+				fontOptoutsLine( data.font_optouts );
 
 				// Information only, after Verify has answered: it never changes what Verify decided.
 				checkClassDrift();

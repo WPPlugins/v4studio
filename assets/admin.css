@@ -4419,9 +4419,13 @@ body:is(.v4studio-admin-light, .v4studio-admin-dark) #wpfooter {
 	font-size: var(--v4studio-type-sample-size, var(--v4studio-font-size-xl));
 }
 
-/* A preview longer than its column fades out at the right edge instead of being cut off. */
-.v4studio-tokens-type-sample,
-.v4studio-tokens-font-sample{
+/*
+ * A preview longer than its column fades out at the right edge instead of being cut off. Only a preview
+ * that is actually cut off fades: tokens.js sets is-cut when its text is wider than its box, so a preview
+ * that fits shows every letter (and the asterisk after it stays right after the text).
+ */
+.v4studio-tokens-type-sample.is-cut,
+.v4studio-tokens-font-sample.is-cut{
 	-webkit-mask-image: linear-gradient(to right, var(--v4studio-color-000) calc(100% - var(--v4studio-space-6)), transparent);
 	mask-image: linear-gradient(to right, var(--v4studio-color-000) calc(100% - var(--v4studio-space-6)), transparent);
 }
@@ -4970,6 +4974,19 @@ body:is(.v4studio-admin-light, .v4studio-admin-dark) #wpfooter {
 
 .v4studio-classes-card-undo-inline{
 	white-space: nowrap;
+}
+
+/*
+ * This version's optional class updates: a quiet part of the line after the health text, never the pill or a primary
+ * button. The separator dot is decoration; the link opens the same review as the Details dialog's button.
+ */
+.v4studio-classes-card-separator{
+	margin: 0 var(--v4studio-space-1);
+}
+
+.v4studio-wrap .v4studio-classes-card .v4studio-classes-card-updates .button-link{
+	text-decoration: underline;
+	text-underline-offset: var(--v4studio-size-2);
 }
 
 .v4studio-classes-card-actions{

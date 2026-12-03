@@ -452,6 +452,13 @@ abstract class Base_Plugin {
 			'font_stack_manifest'   => [],
 			'font_stack_report'     => [],
 			/*
+			 * Classes an earlier V4 Studio release left in Elementor, recognised and recorded as the site's copy (fix list
+			 * item 9, Default_Design_System::recognise_earlier_releases()): the plugin version that last looked, and what
+			 * it found (class name => releases). Declared so they persist.
+			 */
+			'earlier_release_check'   => '',
+			'earlier_release_classes' => [],
+			/*
 			 * Brand Data from a JSON import is staged here, checked by the Brand Data sanitiser and
 			 * applied in the same request (apply_staged_brand_data()). Nothing else is staged:
 			 * imported token values are applied straight away through the Tokens screen's checks.

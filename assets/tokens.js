@@ -2647,7 +2647,9 @@
 			html = '<p class="v4studio-tokens-empty">' + escapeHtml( __( 'No variables in this group.', 'v4studio' ) ) + '</p>';
 		}
 
+		unwatchSampleCuts( sectionElement( key ) );
 		sectionElement( key ).find( '[data-v4studio-tokens-preview]' ).html( html );
+		watchSampleCuts( sectionElement( key ) );
 
 		if ( 'palette' === key ) {
 			updateContrast();
@@ -2866,6 +2868,11 @@
 
 		if ( $sample.length && 'font' === item.value.kind ) {
 			$sample.css( 'font-family', fontStack( item.value ) );
+		}
+
+		// A new size or font can make a preview fit or not; a box already at full width doesn't resize.
+		if ( $sample.length ) {
+			markCutSample( $sample.get( 0 ) );
 		}
 
 		if ( 'color' === item.value.kind ) {
@@ -3136,7 +3143,84 @@
 	function previewFont( item ) {
 		registerSiteFontFace( item.value.family ).then( function () {
 			updateFontHint( item );
+			markCutSamples( sectionElement( 'fonts' ) );
 		} );
+	}
+
+	/*
+	 * A Fonts or Type Scale preview fades at its right edge only when it is cut off (is-cut, admin.css): a
+	 * preview that fits shows every letter, and the asterisk after a missing font stays right after the text.
+	 * Checked when a panel is drawn, whenever a preview's box changes size (the window, the narrow two-line
+	 * layout, a closed panel opening: its previews measure 0 until then), when its font or size changes, and
+	 * after fonts load, since a loaded font changes the text's width.
+	 */
+	function sampleIsCut( element ) {
+		return element.scrollWidth > element.clientWidth + 1;
+	}
+
+	function markCutSample( element ) {
+		element.classList.toggle( 'is-cut', sampleIsCut( element ) );
+	}
+
+	function markCutSamples( $root ) {
+		( $root || $( document ) ).find( '[data-v4studio-token-sample]' ).each( function () {
+			markCutSample( this );
+		} );
+	}
+
+	// Made when the first preview is watched, not when the script loads, so the page's other observers come first.
+	var sampleCutObserver;
+
+	function sampleObserver() {
+		if ( undefined === sampleCutObserver ) {
+			sampleCutObserver = window.ResizeObserver ? new window.ResizeObserver( function ( entries ) {
+				entries.forEach( function ( entry ) {
+					markCutSample( entry.target );
+				} );
+			} ) : null;
+		}
+
+		return sampleCutObserver;
+	}
+
+	function watchSampleCuts( $root ) {
+		var observer = sampleObserver();
+
+		$root.find( '[data-v4studio-token-sample]' ).each( function () {
+			markCutSample( this );
+
+			if ( observer ) {
+				observer.observe( this );
+			}
+		} );
+	}
+
+	function unwatchSampleCuts( $root ) {
+		if ( sampleCutObserver && 'function' === typeof sampleCutObserver.unobserve ) {
+			$root.find( '[data-v4studio-token-sample]' ).each( function () {
+				sampleCutObserver.unobserve( this );
+			} );
+		}
+	}
+
+	function initSampleCuts() {
+		var recheck = function () {
+			markCutSamples();
+		};
+
+		if ( document.fonts ) {
+			if ( document.fonts.ready && 'function' === typeof document.fonts.ready.then ) {
+				document.fonts.ready.then( recheck );
+			}
+			if ( 'function' === typeof document.fonts.addEventListener ) {
+				document.fonts.addEventListener( 'loadingdone', recheck );
+			}
+		}
+
+		// Without ResizeObserver, a window resize is the only size change seen.
+		if ( ! sampleObserver() ) {
+			$( window ).on( 'resize.v4studioSampleCuts', recheck );
+		}
 	}
 
 	/* ---- Generators ---- */
@@ -3929,6 +4013,7 @@
 
 
 		SECTION_KEYS.forEach( renderSection );
+		initSampleCuts();
 		openSection( 'palette' );
 		// Reset on opening, so a browser restoring the form cannot leave another preset showing.
 		$root.find( '[data-v4studio-type-preset]' ).val( 'studio-default' );

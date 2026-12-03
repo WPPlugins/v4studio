@@ -21,6 +21,9 @@
 	var _n = ( window.wp && window.wp.i18n && window.wp.i18n._n ) || function ( one, many, count ) {
 		return 1 === count ? one : many;
 	};
+	var __ = ( window.wp && window.wp.i18n && window.wp.i18n.__ ) || function ( text ) {
+		return text;
+	};
 	var revision = '';
 	var lastUndo = null;
 
@@ -144,6 +147,12 @@
 	}
 
 	function rowNote( row ) {
+		// An earlier release's class kept in Elementor (fix list item 9): no change list, since the earlier definition is never shown.
+		if ( row.earlier && row.released && row.released.length ) {
+			/* translators: %s: release number, such as 1.0.0. */
+			return note( format( i18n.earlierRelease || __( 'From V4 Studio %s, kept from before this install. Updating gives it this version\'s definition.', 'v4studio' ), row.released[ row.released.length - 1 ] ) );
+		}
+
 		if ( 'update' === row.group ) {
 			return row.released && row.released.length ? note( format( i18n.released, row.released[ row.released.length - 1 ] ) ) : note( i18n.unknown );
 		}
@@ -188,7 +197,13 @@
 		return document.querySelector( '[data-v4studio-class-updates]' );
 	}
 
-	// The Review button that is showing: the card's (state "changes"), else the Details dialog's.
+	function panelOpen() {
+		var box = panel();
+
+		return !! ( box && ! box.hidden );
+	}
+
+	// The Review control that is showing: the card's Review updates link (when this version has optional updates), else the Details dialog's button.
 	function opener() {
 		return Array.prototype.filter.call( document.querySelectorAll( '[data-v4studio-update-classes]' ), function ( button ) {
 			return ! button.hidden;
@@ -531,12 +546,12 @@
 			adoptRevision( data );
 			lastUndo = data.undo || null;
 
-			card.updated( ( data.updated || [] ).length );
+			card.updated( ( data.updated || [] ).length, undefined === data.undoable ? ( data.updated || [] ).length : parseInt( data.undoable, 10 ) || 0 );
 
 			// The message goes in the status line only (announced once); the body keeps the follow-up actions.
 			body.textContent = '';
 			body.appendChild( el( 'div', { className: 'v4studio-class-updates-actions' }, [
-				el( 'button', { type: 'button', className: 'button', 'data-v4studio-undo-class-update': true, text: i18n.undo } ),
+				lastUndo ? el( 'button', { type: 'button', className: 'button', 'data-v4studio-undo-class-update': true, text: i18n.undo } ) : null,
 				lastUndo ? el( 'button', { type: 'button', className: 'button', 'data-v4studio-class-updates-download': true, text: i18n.download } ) : null,
 				el( 'button', { type: 'button', className: 'button', 'data-v4studio-class-updates-close': true, text: i18n.cancel } ),
 			] ) );
@@ -662,10 +677,6 @@
 				return 'missing';
 			}
 
-			if ( num( 'changed' ) > 0 ) {
-				return 'changes';
-			}
-
 			if ( num( 'undo-count' ) > 0 ) {
 				return 'updated';
 			}
@@ -677,18 +688,12 @@
 			var now = state();
 			var pill = section.querySelector( '[data-v4studio-classes-pill]' );
 			var line = section.querySelector( '[data-v4studio-classes-line]' );
-			var review = section.querySelector( '[data-v4studio-classes-card-review]' );
 			var add = section.querySelector( '[data-v4studio-classes-card-add]' );
+			// A card drawn by Pro 1.0.1 still prints the old primary Review button among its actions.
+			var legacyReview = section.querySelector( '.v4studio-classes-card-actions [data-v4studio-classes-card-review]' );
 			var drawn = {
 				/* translators: %d: number of classes. */
 				ok: [ 'is-ok', i18n.upToDate, format( _n( '%d class installed in Elementor.', '%d classes installed in Elementor.', num( 'count' ), 'v4studio' ), num( 'count' ) ) + ( 'ok' === section.getAttribute( 'data-v4studio-classes-verify' ) ? ' ' + i18n.allMatch : '' ) ],
-				changes: [
-					'is-warning',
-					/* translators: %d: number of classes. */
-					format( _n( '%d change available', '%d changes available', num( 'changed' ), 'v4studio' ), num( 'changed' ) ),
-					/* translators: %d: number of classes. */
-					format( _n( 'This version changes %d class on this site. Classes you changed yourself are kept.', 'This version changes %d classes on this site. Classes you changed yourself are kept.', num( 'changed' ), 'v4studio' ), num( 'changed' ) ),
-				],
 				/* translators: 1: number of classes, 2: "just now". */
 				updated: [ 'is-ok', i18n.updatedPill, format( _n( '%1$d class updated %2$s.', '%1$d classes updated %2$s.', num( 'undo-count' ), 'v4studio' ), num( 'undo-count' ), section.getAttribute( 'data-v4studio-classes-undo-ago' ) || i18n.justNow ) ],
 				/* translators: %d: number of classes. */
@@ -719,16 +724,26 @@
 						el( 'button', { type: 'button', className: 'button-link', 'data-v4studio-undo-class-update': true, text: i18n.undoShort } ),
 					] ) );
 				}
-			}
 
-			if ( review ) {
-				review.hidden = 'changes' !== now;
-				/* translators: %d: number of classes. */
-				review.textContent = format( _n( 'Review %d Change', 'Review %d Changes', num( 'changed' ), 'v4studio' ), num( 'changed' ) );
+				// This version's optional updates: a quiet part of the line in any state, never the pill or a primary button.
+				if ( num( 'changed' ) > 0 ) {
+					line.appendChild( document.createTextNode( ' ' ) );
+					line.appendChild( el( 'span', { className: 'v4studio-classes-card-updates', 'data-v4studio-classes-updates': true }, [
+						el( 'span', { className: 'v4studio-classes-card-separator', 'aria-hidden': 'true', text: '\u00b7' } ),
+						/* translators: %d: number of classes. */
+						document.createTextNode( ' ' + format( _n( 'Your design system has an optional update for %d class. Your changes stay as they are.', 'Your design system has optional updates for %d classes. Your changes stay as they are.', num( 'changed' ), 'v4studio' ), num( 'changed' ) ) + ' ' ),
+						el( 'button', { type: 'button', className: 'button-link', 'data-v4studio-update-classes': true, 'data-v4studio-classes-card-review': true, 'aria-controls': 'v4studio-class-updates', 'aria-expanded': panelOpen() ? 'true' : 'false', text: i18n.reviewUpdates || __( 'Review updates', 'v4studio' ) } ),
+					] ) );
+				}
 			}
 
 			if ( add ) {
 				add.hidden = 'missing' !== now;
+			}
+
+			// Optional updates are the link in the line now, never a primary button (fix list item 8).
+			if ( legacyReview ) {
+				legacyReview.hidden = true;
 			}
 		}
 
@@ -852,6 +867,12 @@
 
 		initDialog();
 
+		// A card drawn by Pro 1.0.1 (the old primary Review button, a "changes" state): drawn once from its facts, so it
+		// shows the health pill and the quiet updates line too. Free's own card is drawn that way by the server already.
+		if ( section.querySelector( '.v4studio-classes-card-actions [data-v4studio-classes-card-review]' ) ) {
+			draw();
+		}
+
 		document.addEventListener( 'v4studio-classes-verified', function ( event ) {
 			var detail = event.detail || {};
 			var ok = !! detail.ok;
@@ -870,9 +891,11 @@
 		} );
 
 		return {
-			updated: function ( count ) {
+			updated: function ( count, undoable ) {
+				undoable = undefined === undoable ? count : undoable;
+
 				if ( count > 0 ) {
-					set( { changed: Math.max( 0, num( 'changed' ) - count ), 'undo-count': count, 'undo-ago': i18n.justNow } );
+					set( { changed: Math.max( 0, num( 'changed' ) - count ), 'undo-count': undoable > 0 ? undoable : null, 'undo-ago': undoable > 0 ? i18n.justNow : null } );
 				}
 			},
 			undone: function () {

@@ -14,6 +14,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Elementor_Design_System_Service {
+
+	/**
+	 * Settings key: classes an earlier V4 Studio release left in Elementor, recognised by
+	 * Default_Design_System::recognise_earlier_releases() (fix list item 9). class name => [ releases, record ].
+	 */
+	public const EARLIER_RELEASE_CLASSES = 'earlier_release_classes';
 	use Font_Name_Helper;
 	use CSS_Token_Helpers;
 
@@ -126,6 +132,32 @@ class Elementor_Design_System_Service {
 
 		$stamp = $gate->build_stamp( $problems );
 
+		/*
+		 * Classes an earlier V4 Studio release left in Elementor, still held exactly as recognised (fix list item 9):
+		 * Verify left them out, and the Classes card counts them as optional updates. Recorded only when there are some.
+		 */
+		$earlier = $this->recognised_earlier_classes();
+
+		if ( ! empty( $earlier ) ) {
+			$stamp['earlier_release_classes'] = array_keys( $earlier );
+		}
+
+		/*
+		 * The classes those conflicts are on, by name, for the Classes card's Keep It / Remove It (the owner settles
+		 * them; resolve_font_optout_conflicts()). Recorded only when there are some, so every other stamp is unchanged.
+		 */
+		$optouts = [];
+
+		foreach ( (array) ( $tombstones['conflicts'] ?? [] ) as $conflict ) {
+			$optouts[ (string) ( $conflict['label'] ?? '' ) ] = (string) ( $conflict['class_id'] ?? '' );
+		}
+
+		unset( $optouts[''] );
+
+		if ( ! empty( $optouts ) ) {
+			$stamp['font_optout_conflicts'] = [ 'classes' => $optouts ];
+		}
+
 		$removals = $this->elementor_removals( $verification, $bindings, $problems );
 
 		if ( ! empty( $removals['classes'] ) ) {
@@ -217,7 +249,7 @@ class Elementor_Design_System_Service {
 	 * Fails closed. An unreadable manifest or an unreadable class store is reported as a problem,
 	 * because "no conflicts found" and "could not look" must not produce the same stamp.
 	 *
-	 * @return array{problems:array<int,string>,counts:array<string,int>}
+	 * @return array{problems:array<int,string>,counts:array<string,int>,conflicts?:array<int,array>} conflicts: the identities, when the audit ran.
 	 */
 	public function audit_font_stack_tombstones_now(): array {
 		$counts = [
@@ -301,7 +333,7 @@ class Elementor_Design_System_Service {
 			);
 		}
 
-		return [ 'problems' => $problems, 'counts' => $counts ];
+		return [ 'problems' => $problems, 'counts' => $counts, 'conflicts' => $found['conflicts'] ];
 	}
 
 	/**
@@ -628,6 +660,9 @@ class Elementor_Design_System_Service {
 				$stored_by_label[ $item['label'] ] = $item;
 			}
 		}
+
+		// A class Elementor still holds exactly as an earlier release left it is an optional update, not a binding gap (item 9).
+		$source = array_diff_key( $source, $this->recognised_earlier_classes( $stored_classes['items'] ) );
 
 		$problems = [];
 
@@ -1371,6 +1406,9 @@ class Elementor_Design_System_Service {
 			}
 		}
 
+		// A class Elementor still holds exactly as an earlier release left it is an optional update, not a difference (item 9).
+		$present = array_diff_key( $present, $this->recognised_earlier_classes( $stored['items'] ) );
+
 		$compare = array_values(
 			array_filter(
 				$source,
@@ -1540,4 +1578,224 @@ class Elementor_Design_System_Service {
 		}
 	}
 
+	/**
+	 * Settle the font opt-outs Verify reports as conflicts, for the named classes only (the Classes card's Keep It and
+	 * Remove It). Only a class Verify reports right now is touched; a label it does not report is returned as refused,
+	 * and nothing is written for it.
+	 *
+	 * 'keep':   the declaration Elementor holds stays and V4 Studio manages it again (or, when it is not the one V4
+	 *           Studio generates, it becomes the owner's own). Only the record changes; Elementor is not written to.
+	 * 'remove': the declaration is removed from Elementor; the opt-out stays, so it is not written back.
+	 *
+	 * The caller verifies and stamps again afterwards.
+	 *
+	 * @param string[] $labels Class names, as Verify names them.
+	 * @return array{resolved:array<int,string>,refused:array<int,string>,failed:array<int,string>}
+	 */
+	public function resolve_font_optout_conflicts( array $labels, string $choice ): array {
+		$result = [ 'resolved' => [], 'refused' => [], 'failed' => [] ];
+
+		if ( 'keep' !== $choice && 'remove' !== $choice ) {
+			$result['failed'][] = __( 'Unknown choice.', 'v4studio' );
+			return $result;
+		}
+
+		$settings = Plugin::get_settings();
+		$manifest = $settings[ Font_Stack_Repair::MANIFEST_KEY ] ?? null;
+		$stored   = $this->global_classes_service()->get_existing_global_classes();
+
+		if ( ! is_array( $manifest ) || null === $stored || ! is_array( $stored['items'] ?? null ) ) {
+			$result['failed'][] = __( 'The font fallback record or Elementor\'s classes could not be read. Nothing was changed.', 'v4studio' );
+			return $result;
+		}
+
+		$repair    = new Font_Stack_Repair();
+		$conflicts = [];
+
+		foreach ( $repair->detect_tombstone_conflicts( $stored['items'], $manifest )['conflicts'] as $conflict ) {
+			$conflicts[ (string) $conflict['label'] ][] = (string) $conflict['class_id'];
+		}
+
+		$ids = [];
+
+		foreach ( array_values( array_unique( array_map( 'strval', $labels ) ) ) as $label ) {
+			if ( empty( $conflicts[ $label ] ) ) {
+				$result['refused'][] = $label;
+				continue;
+			}
+
+			$ids = array_merge( $ids, $conflicts[ $label ] );
+			$result['resolved'][] = $label;
+		}
+
+		if ( empty( $ids ) ) {
+			return $result;
+		}
+
+		$plan = $repair->resolve_tombstone_conflicts( $stored['items'], $manifest, array_values( array_unique( $ids ) ), $choice );
+
+		if ( 'remove' === $choice ) {
+			$written = $this->global_classes_service()->remove_font_family_declarations( $plan['plan'] );
+
+			if ( ! empty( $written['failed'] ) ) {
+				$result['failed']   = $written['failed'];
+				$result['resolved'] = [];
+			}
+
+			// The opt-outs stay as they are: the owner does not want these declarations.
+			return $result;
+		}
+
+		$settings[ Font_Stack_Repair::MANIFEST_KEY ] = $plan['manifest'];
+		Plugin::update_settings( $settings );
+
+		return $result;
+	}
+
+	/**
+	 * Which of these class definitions Elementor holds now: the same comparison as class_value_drift() (the
+	 * importer's preview of each definition against the record Elementor holds, in one notation), for definitions
+	 * the caller passes instead of the stored source. Reads only. Null when Elementor's classes cannot be read.
+	 *
+	 * Used to recognise classes an earlier V4 Studio release installed (fix list item 9).
+	 *
+	 * @param array<int,array> $items Parsed class items (CSS_Parser::parse_classes()['items']).
+	 * @return array{held:string[],differ:string[],absent:string[]}|null
+	 */
+	public function classes_elementor_holds( array $items ): ?array {
+		$result = [ 'held' => [], 'differ' => [], 'absent' => [] ];
+		$stored = $this->global_classes_service()->get_existing_global_classes();
+
+		if ( null === $stored || ! is_array( $stored['items'] ?? null ) ) {
+			return null;
+		}
+
+		$present = [];
+
+		foreach ( $stored['items'] as $item ) {
+			if ( is_array( $item ) && is_string( $item['label'] ?? null ) && ! $this->global_classes_service()->is_empty_class_item( $item ) ) {
+				$present[ $item['label'] ] = true;
+			}
+		}
+
+		$compare = [];
+
+		foreach ( $items as $item ) {
+			$label = is_array( $item ) ? sanitize_html_class( (string) ( $item['class_name'] ?? '' ) ) : '';
+
+			if ( '' === $label ) {
+				continue;
+			}
+
+			if ( isset( $present[ $label ] ) ) {
+				$compare[] = $item;
+			} else {
+				$result['absent'][ $label ] = $label;
+			}
+		}
+
+		$result['absent'] = array_values( $result['absent'] );
+
+		if ( empty( $compare ) ) {
+			return $result;
+		}
+
+		$preview = $this->global_classes_service()->preview_class_items( $compare );
+
+		if ( null === $preview ) {
+			return null;
+		}
+
+		$verifier = new Elementor_Write_Verifier();
+		$names    = $this->variables_service()->get_existing_variable_names_by_id();
+		$held     = self::notation_normalized( $stored['items'], $names );
+
+		foreach ( self::notation_normalized( $preview, $names ) as $id => $item ) {
+			$label = (string) ( $item['label'] ?? $id );
+
+			if ( empty( $verifier->verify_classes( [ $id => $item ], $held, [ $id ] ) ) ) {
+				$result['held'][] = $label;
+			} else {
+				$result['differ'][] = $label;
+			}
+		}
+
+		sort( $result['held'] );
+		sort( $result['differ'] );
+
+		return $result;
+	}
+
+	/**
+	 * The recognised earlier-release classes (EARLIER_RELEASE_CLASSES) that Elementor still holds exactly as it held
+	 * them when they were recognised, class name => the releases. A class edited in Elementor since is not in the list,
+	 * so it is checked like any other again. Empty when nothing is recorded or Elementor cannot be read.
+	 *
+	 * @param array<string,array>|null $stored_items Elementor's class items when the caller has read them already.
+	 * @return array<string,string[]>
+	 */
+	public function recognised_earlier_classes( ?array $stored_items = null ): array {
+		$recorded = (array) ( Plugin::get_settings()[ self::EARLIER_RELEASE_CLASSES ] ?? [] );
+
+		if ( empty( $recorded ) ) {
+			return [];
+		}
+
+		if ( null === $stored_items ) {
+			$stored       = $this->global_classes_service()->get_existing_global_classes();
+			$stored_items = is_array( $stored['items'] ?? null ) ? $stored['items'] : null;
+		}
+
+		if ( null === $stored_items ) {
+			return [];
+		}
+
+		$out = [];
+
+		foreach ( $stored_items as $item ) {
+			$label = is_array( $item ) && is_string( $item['label'] ?? null ) ? $item['label'] : '';
+			$entry = '' !== $label && is_array( $recorded[ $label ] ?? null ) ? $recorded[ $label ] : null;
+
+			if ( $entry && hash_equals( (string) ( $entry['record'] ?? '' ), self::class_record_fingerprint( $item ) ) ) {
+				$out[ $label ] = array_values( array_map( 'strval', (array) ( $entry['releases'] ?? [] ) ) );
+			}
+		}
+
+		ksort( $out );
+
+		return $out;
+	}
+
+	/**
+	 * The fingerprint of the records Elementor holds for these classes, class name => fingerprint. Null when
+	 * Elementor's classes cannot be read.
+	 *
+	 * @param string[] $labels
+	 * @return array<string,string>|null
+	 */
+	public function class_record_fingerprints( array $labels ): ?array {
+		$stored = $this->global_classes_service()->get_existing_global_classes();
+
+		if ( null === $stored || ! is_array( $stored['items'] ?? null ) ) {
+			return null;
+		}
+
+		$wanted = array_fill_keys( array_map( 'strval', $labels ), true );
+		$out    = [];
+
+		foreach ( $stored['items'] as $item ) {
+			$label = is_array( $item ) && is_string( $item['label'] ?? null ) ? $item['label'] : '';
+
+			if ( isset( $wanted[ $label ] ) ) {
+				$out[ $label ] = self::class_record_fingerprint( $item );
+			}
+		}
+
+		return $out;
+	}
+
+	/** One class record's fingerprint: its variants (props, states, custom CSS) as Elementor stores them. */
+	public static function class_record_fingerprint( array $item ): string {
+		return substr( hash( 'sha256', (string) wp_json_encode( $item['variants'] ?? [] ) ), 0, 16 );
+	}
 }

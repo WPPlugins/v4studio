@@ -4,13 +4,15 @@ Tags: elementor, design system, design tokens, typography, dynamic tags
 Requires at least: 6.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
 Set your colors, fonts, spacing and brand details once in Elementor V4, then reuse them everywhere with ready-made global classes.
 
 == Description ==
+
+https://www.youtube.com/watch?v=6m1vt-kbVZA
 
 Set your colors, fonts and spacing once, then reuse them across your Elementor V4 site. Apply a ready-made class to a button, card or heading. Change a shared color in V4 Studio, click **Add to Variables**, and every element using that color updates with it.
 
@@ -112,23 +114,17 @@ See the [documentation](https://free.v4.studio/) and [Troubleshooting](https://f
 
 == Changelog ==
 
-= 1.1.1 =
+= 1.1.2 =
 
 Tested with Elementor and Elementor Pro 4.4.2.
 
-* **Class and token names:** now full words, such as `button-outline`, `background-primary` and `--text-heading-xl`.
-* **Design Tokens:** shows the values Elementor holds, so changes made in Elementor are never overwritten, and offered tokens no longer count as unsaved changes.
-* **Restore Shipped Classes:** Cancel now leaves everything as it was.
-* **Add Missing Defaults:** restores only what Elementor is missing and leaves your other classes alone.
-* **Reset All to Defaults:** reports success only when the check afterwards passes.
-* **Renamed variables:** if a V4 Studio variable was renamed in Elementor, V4 Studio names it and explains how to bring it back.
-* **Layout Width:** accepts a formula with a negative term, such as `calc(-0.5vw + 30rem)`, as long as the width stays above zero.
-* **Reinstall and Retry Now:** a stored Layout Width of zero or less goes back to its default.
-* **Import:** a file over 10 MB is refused before it is read.
-* **Install notice:** if installing stops partway, the notice now says some changes may already be in place.
+* **Classes card:** the badge now shows whether your classes are in good shape. Optional class updates appear as a quiet line with a Review updates link, not as a warning.
+* **Older V4 Studio classes:** on a site that already had an earlier V4 Studio's classes, they are recognised and offered as optional updates, without the backup stylesheet or Restore warnings.
+* **Font fallbacks:** when a font fallback you removed is back in Elementor, the Classes card offers Keep It or Remove It, and a save that stops partway no longer switches a fallback off.
+* **Fonts preview:** fades at the edge only when the text is actually cut off.
 
 == Upgrade Notice ==
 
-= 1.1.1 =
+= 1.1.2 =
 
-Class and token names now use full words. Pages built with 1.1.0 keep their look. Add Missing adds the new names beside the old ones. If you changed heading sizes, leave the changed classes unticked.
+A calmer Classes card: optional updates no longer look like warnings, and older V4 Studio classes are recognised. Fixes font fallbacks that an interrupted save could switch off.

@@ -17,6 +17,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Global_Classes_Service {
 
+	/**
+	 * The variants class writes replaced (Font_Stack_Repair::variant_key()) that no font stack repair has settled
+	 * yet. Kept apart from the settings and written as soon as the class write lands, so it survives a request the
+	 * host stops before the repair and the settings save run. See repair_font_stacks().
+	 */
+	public const FONT_STACK_REWRITES_OPTION = 'v4studio_font_stack_rewrites';
+
 	/** @var callable */
 	private $get_status;
 	/** @var callable */
@@ -625,6 +632,10 @@ class Global_Classes_Service {
 			return $result; // already failed; nothing was necessarily written
 		}
 
+		// Elementor took the write, so the variants it replaced have lost their managed font stacks until a repair
+		// puts them back. Remembered now, before anything else can stop this request.
+		$this->remember_font_stack_rewrites( (array) ( $result['rewritten_variants'] ?? [] ) );
+
 		$problems = $this->verify_written_classes(
 			$this->last_written['items'],
 			$this->last_written['ids'],
@@ -940,6 +951,21 @@ class Global_Classes_Service {
 		$repair = new Font_Stack_Repair();
 
 		/*
+		 * The variants earlier class writes replaced and no repair has settled, as well as this save's. Without them a
+		 * write whose repair never finished (the host's time limit, or Elementor refusing the repair's own write) left
+		 * the stack missing, and the next save took that for the owner's deletion and recorded an opt-out. That is how
+		 * a site can end up with opt-outs nobody chose. Settled ones are forgotten at the end of a repair that ran.
+		 */
+		$remembered         = $this->remembered_font_stack_rewrites();
+		$rewritten_variants = array_values( array_unique( array_merge( array_map( 'strval', $rewritten_variants ), $remembered ) ) );
+		$in_scope           = static function ( string $key ) use ( $only_class_ids ): bool {
+			return null === $only_class_ids || in_array( (string) strstr( $key, '::', true ), array_map( 'strval', $only_class_ids ), true );
+		};
+		$settle             = function ( array $unverified ) use ( $remembered, $in_scope ): void {
+			$this->forget_font_stack_rewrites( array_values( array_filter( $remembered, static fn( string $key ): bool => $in_scope( $key ) && ! in_array( $key, $unverified, true ) ) ) );
+		};
+
+		/*
 		 * Limited to some classes (Add Missing Defaults recreating or refilling records): only their variants are looked
 		 * at, planned and written, and only their manifest entries can change. Every other class and its entries are
 		 * left exactly as they are, even where their stacks are stale.
@@ -992,6 +1018,7 @@ class Global_Classes_Service {
 
 		if ( empty( $planned['plan'] ) ) {
 			$result['manifest'] = $merged( $manifest );
+			$settle( [] );
 			return $result;
 		}
 
@@ -1030,6 +1057,10 @@ class Global_Classes_Service {
 			$result['manifest']   = $merged( $reconciled['manifest'] );
 			$result['written']    = (int) $reconciled['recorded'];
 			$result['unverified'] = $reconciled['unverified'];
+			// An entry that could not be encoded (failed) was not written: keep remembering its variant.
+			if ( empty( $result['failed'] ) ) {
+				$settle( $reconciled['unverified'] );
+			}
 			return $result;
 		}
 
@@ -1064,6 +1095,10 @@ class Global_Classes_Service {
 		$result['manifest'] = $merged( $reconciled['manifest'] );
 		$result['unverified'] = $reconciled['unverified'];
 
+		if ( empty( $result['failed'] ) ) {
+			$settle( $reconciled['unverified'] );
+		}
+
 		foreach ( $planned['plan'] as $entry ) {
 			if ( in_array( $entry['key'], $reconciled['unverified'], true ) ) {
 				continue;
@@ -1076,6 +1111,147 @@ class Global_Classes_Service {
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Remove the font-family declaration from the variants a plan names (Font_Stack_Repair::resolve_tombstone_conflicts(),
+	 * choice 'remove'), through Elementor's own endpoint, then read back. Variants are found by their key, not their
+	 * position, in a fresh read; every other declaration, variant and class is left as it is, and the order is sent
+	 * back as read. The manifest is the caller's: nothing here changes it.
+	 *
+	 * @param array<int,array> $plan Entries with class_id and key.
+	 * @return array{removed:array<int,string>,failed:array<int,string>}
+	 */
+	public function remove_font_family_declarations( array $plan ): array {
+		$result   = [ 'removed' => [], 'failed' => [] ];
+		$existing = $this->get_existing_global_classes();
+
+		if ( null === $existing ) {
+			$result['failed'][] = __( 'Elementor class data could not be read safely.', 'v4studio' );
+			return $result;
+		}
+
+		$items    = $existing['items'];
+		$repair   = new Font_Stack_Repair();
+		$modified = [];
+		$keys     = [];
+
+		foreach ( $plan as $entry ) {
+			$class_id = (string) ( $entry['class_id'] ?? '' );
+			$key      = (string) ( $entry['key'] ?? '' );
+
+			foreach ( (array) ( $items[ $class_id ]['variants'] ?? [] ) as $index => $variant ) {
+				if ( ! is_array( $variant ) || Font_Stack_Repair::variant_key( $class_id, $variant ) !== $key ) {
+					continue;
+				}
+
+				$updated = $repair->apply_to_variant( $variant, [ 'action' => 'remove' ] );
+
+				if ( null === $updated ) {
+					$result['failed'][] = sprintf(
+						/* translators: %s: class id. */
+						__( '%s: the font-family declaration could not be removed.', 'v4studio' ),
+						$class_id
+					);
+					continue 2;
+				}
+
+				$items[ $class_id ]['variants'][ $index ] = $updated;
+				$modified[ $class_id ] = true;
+				$keys[ $key ] = $class_id;
+			}
+		}
+
+		if ( empty( $modified ) ) {
+			return $result;
+		}
+
+		$request = new WP_REST_Request( 'PUT', '/elementor/v1/global-classes' );
+		$request->set_param( 'context', 'frontend' );
+		$request->set_param( 'changes', [ 'added' => [], 'deleted' => [], 'modified' => array_keys( $modified ), 'order' => false ] );
+		$request->set_param( 'items', $items );
+		$request->set_param( 'order', array_values( array_unique( $existing['order'] ) ) );
+
+		$response = Class_Order_Guard::bypass( static fn() => rest_do_request( $request ) );
+
+		if ( $response->is_error() || $response->get_status() >= 400 ) {
+			$data = $response->get_data();
+			$result['failed'][] = (string) ( $data['message'] ?? __( 'Elementor rejected the change.', 'v4studio' ) );
+			return $result;
+		}
+
+		$after = $this->get_existing_global_classes();
+
+		if ( null === $after ) {
+			$result['failed'][] = __( 'The change could not be read back for verification.', 'v4studio' );
+			return $result;
+		}
+
+		foreach ( $keys as $key => $class_id ) {
+			$gone = false;
+
+			foreach ( (array) ( $after['items'][ $class_id ]['variants'] ?? [] ) as $variant ) {
+				if ( is_array( $variant ) && Font_Stack_Repair::variant_key( $class_id, $variant ) === $key ) {
+					$gone = null === $repair->existing_font_family( $variant );
+					break;
+				}
+			}
+
+			if ( $gone ) {
+				$result['removed'][] = $key;
+			} else {
+				/* translators: %s: class id. */
+				$result['failed'][] = sprintf( __( '%s: Elementor still holds the font-family declaration.', 'v4studio' ), $class_id );
+			}
+		}
+
+		return $result;
+	}
+
+	/** @return string[] The remembered variant keys (FONT_STACK_REWRITES_OPTION). */
+	private function remembered_font_stack_rewrites(): array {
+		if ( ! function_exists( 'get_option' ) ) {
+			return [];
+		}
+
+		$stored = get_option( self::FONT_STACK_REWRITES_OPTION, [] );
+
+		return is_array( $stored ) ? array_values( array_filter( array_map( 'strval', array_keys( $stored ) ), 'strlen' ) ) : [];
+	}
+
+	/** @param string[] $keys */
+	private function remember_font_stack_rewrites( array $keys ): void {
+		$keys = array_values( array_filter( array_map( 'strval', $keys ), 'strlen' ) );
+
+		if ( empty( $keys ) || ! function_exists( 'update_option' ) ) {
+			return;
+		}
+
+		$stored = get_option( self::FONT_STACK_REWRITES_OPTION, [] );
+		$stored = is_array( $stored ) ? $stored : [];
+
+		foreach ( $keys as $key ) {
+			$stored[ $key ] = time();
+		}
+
+		update_option( self::FONT_STACK_REWRITES_OPTION, $stored, false );
+	}
+
+	/** @param string[] $keys */
+	private function forget_font_stack_rewrites( array $keys ): void {
+		if ( empty( $keys ) || ! function_exists( 'update_option' ) ) {
+			return;
+		}
+
+		$stored = get_option( self::FONT_STACK_REWRITES_OPTION, [] );
+		$stored = is_array( $stored ) ? array_diff_key( $stored, array_flip( $keys ) ) : [];
+
+		if ( empty( $stored ) ) {
+			delete_option( self::FONT_STACK_REWRITES_OPTION );
+			return;
+		}
+
+		update_option( self::FONT_STACK_REWRITES_OPTION, $stored, false );
 	}
 
 	/** Read kit labels and distinguish missing records from genuinely empty classes. */

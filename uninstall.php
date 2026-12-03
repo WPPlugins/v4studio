@@ -59,6 +59,9 @@ function v4studio_uninstall_site_data(): void {
 	// Update Changed Classes: the last run, kept for Undo (Class_Update_Service::UNDO_OPTION).
 	delete_option( 'v4studio_class_update_undo' );
 
+	// Class variants a write replaced and no font stack repair has settled yet (Global_Classes_Service::FONT_STACK_REWRITES_OPTION).
+	delete_option( 'v4studio_font_stack_rewrites' );
+
 	// A scheduled event that earlier versions could leave.
 	wp_clear_scheduled_hook( 'v4studio_continue_class_unlink' );
 }

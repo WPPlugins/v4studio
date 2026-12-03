@@ -48,6 +48,10 @@ final class Class_Update_Service {
 	 *     @type string[]      $variables         Token names Elementor holds (`--name`).
 	 *     @type string[]      $shipped_variables Token names the bundled variables.css declares.
 	 *     @type string[]|null $only              Limit to these classes (the apply re-check).
+	 *     @type array         $earlier           Classes an earlier V4 Studio release left in Elementor, still as recognised
+	 *                                            (Elementor_Design_System_Service::recognised_earlier_classes()), class name
+	 *                                            => releases. Their stored definition is already this version's; each is an
+	 *                                            update with no change list (the earlier definition is never shown).
 	 * }
 	 * @return array{rows: array<int,array>, counts: array<string,int>}
 	 */
@@ -60,6 +64,7 @@ final class Class_Update_Service {
 		$variables = array_flip( array_map( 'strval', (array) ( $state['variables'] ?? [] ) ) );
 		$shipped   = array_flip( array_map( 'strval', (array) ( $state['shipped_variables'] ?? [] ) ) );
 		$only      = isset( $state['only'] ) && is_array( $state['only'] ) ? array_flip( array_map( 'strval', $state['only'] ) ) : null;
+		$earlier   = isset( $state['earlier'] ) && is_array( $state['earlier'] ) ? $state['earlier'] : [];
 		$rows      = [];
 
 		foreach ( $bundled as $label => $b_items ) {
@@ -69,8 +74,10 @@ final class Class_Update_Service {
 
 			$s_hash = Class_History::definition_hash( $stored[ $label ] );
 			$b_hash = Class_History::definition_hash( $b_items );
+			// An earlier release's class kept in Elementor (fix list item 9): the stored copy is already this version's.
+			$is_earlier = $s_hash === $b_hash && isset( $earlier[ $label ] );
 
-			if ( $s_hash === $b_hash ) {
+			if ( $s_hash === $b_hash && ! $is_earlier ) {
 				continue;
 			}
 
@@ -79,11 +86,12 @@ final class Class_Update_Service {
 				'group'    => self::GROUP_UPDATE,
 				'reason'   => '',
 				'ticked'   => false,
-				'released' => Class_History::releases_for( $history, (string) $label, $s_hash ),
-				'changes'  => self::describe_changes( $stored[ $label ], $b_items ),
+				'released' => $is_earlier ? array_values( array_map( 'strval', (array) $earlier[ $label ] ) ) : Class_History::releases_for( $history, (string) $label, $s_hash ),
+				'changes'  => $is_earlier ? [] : self::describe_changes( $stored[ $label ], $b_items ),
 				'needs'    => [],
 				'from'     => $s_hash,
 				'to'       => $b_hash,
+				'earlier'  => $is_earlier,
 			];
 
 			$needs = array_values( array_filter( self::referenced_variables( $b_items ), static fn( string $name ): bool => isset( $shipped[ $name ] ) && ! isset( $variables[ $name ] ) ) );

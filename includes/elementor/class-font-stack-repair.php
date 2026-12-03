@@ -418,6 +418,12 @@ class Font_Stack_Repair {
 	 * back. An entry that is ALREADY opted out stays opted out, and a declaration removed from any
 	 * variant the write did not replace is still a user deletion.
 	 *
+	 * NOT A DELETION EITHER: A REPAIR THAT NEVER FINISHED. A write that replaced a variant whose repair then did
+	 * not run to the end (the host's time limit stopped the request, or Elementor refused the repair's own write)
+	 * leaves the declaration missing with no deletion behind it. The caller therefore also passes the variants
+	 * earlier class writes replaced and no repair has settled yet (Global_Classes_Service remembers them), not only
+	 * this save's.
+	 *
 	 * @param array<string,array> $items
 	 * @param array<string,array> $manifest
 	 * @param string[]            $rewritten Variant keys (variant_key()) replaced by V4 in this save.
@@ -570,5 +576,71 @@ class Font_Stack_Repair {
 		$decoded = \Elementor\Utils::decode_string( $raw, '' );
 
 		return is_string( $decoded ) && '' !== $decoded;
+	}
+
+	/**
+	 * Settle the opt-outs Verify reports as conflicts (detect_tombstone_conflicts()), for the named classes only.
+	 * Computes only; writes nothing.
+	 *
+	 * 'keep': the declaration Elementor holds stays. When it is exactly the one V4 Studio recorded generating, the
+	 *   entry goes back to managed, so the repair keeps it up to date again. When it is anything else, the entry is
+	 *   dropped: the declaration is the owner's own, and V4 Studio neither claims nor suppresses it.
+	 * 'remove': the declaration is removed from Elementor (the returned plan, applied by the caller through
+	 *   apply_to_variant()), and the opt-out stays, so the repair does not write it back.
+	 *
+	 * Only an opted-out variant of a named class that holds a font-family is touched: every other entry, class and
+	 * variant is left exactly as it is.
+	 *
+	 * @param array<string,array> $items     Elementor class items, keyed by class id.
+	 * @param array<string,array> $manifest  The stored ownership manifest.
+	 * @param string[]            $class_ids The classes to settle.
+	 * @param string              $choice    'keep' or 'remove'.
+	 * @return array{manifest:array<string,array>,plan:array<int,array>,resolved:array<int,string>}
+	 */
+	public function resolve_tombstone_conflicts( array $items, array $manifest, array $class_ids, string $choice ): array {
+		$plan     = [];
+		$resolved = [];
+		$scope    = array_fill_keys( array_map( 'strval', $class_ids ), true );
+
+		if ( 'keep' !== $choice && 'remove' !== $choice ) {
+			return [ 'manifest' => $manifest, 'plan' => [], 'resolved' => [] ];
+		}
+
+		foreach ( $items as $class_id => $item ) {
+			if ( ! is_string( $class_id ) || empty( $scope[ $class_id ] ) || ! is_array( $item ) ) {
+				continue;
+			}
+
+			foreach ( (array) ( $item['variants'] ?? [] ) as $index => $variant ) {
+				if ( ! is_array( $variant ) ) {
+					continue;
+				}
+
+				$key   = self::variant_key( $class_id, $variant );
+				$entry = is_array( $manifest[ $key ] ?? null ) ? $manifest[ $key ] : null;
+
+				if ( ! $entry || self::STATUS_OPTED_OUT !== ( $entry['status'] ?? '' ) || ! $this->custom_css_is_readable( $variant ) ) {
+					continue;
+				}
+
+				$existing = $this->existing_font_family( $variant );
+
+				if ( null === $existing ) {
+					continue;
+				}
+
+				if ( 'remove' === $choice ) {
+					$plan[] = [ 'action' => 'remove', 'class_id' => $class_id, 'index' => $index, 'key' => $key, 'reason' => 'opted_out' ];
+				} elseif ( $existing === ( $entry['declaration'] ?? null ) ) {
+					$manifest[ $key ]['status'] = self::STATUS_MANAGED;
+				} else {
+					unset( $manifest[ $key ] );
+				}
+
+				$resolved[] = $key;
+			}
+		}
+
+		return [ 'manifest' => $manifest, 'plan' => $plan, 'resolved' => $resolved ];
 	}
 }

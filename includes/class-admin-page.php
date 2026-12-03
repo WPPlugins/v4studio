@@ -38,7 +38,7 @@ class Admin_Page {
 	public const SKIPPED_KEYS_REPORTED = 10;
 
 	/** The actions that need Elementor's atomic editor (see verify_ajax()). */
-	private const NEEDS_ATOMIC_EDITOR = [ 'reset_design_system', 'add_missing_defaults', 'import_bundle', 'verify_design_system', 'check_class_drift', 'restore_class_definitions', 'keep_elementor_classes', 'review_class_updates', 'update_classes', 'undo_class_update' ];
+	private const NEEDS_ATOMIC_EDITOR = [ 'reset_design_system', 'add_missing_defaults', 'import_bundle', 'verify_design_system', 'check_class_drift', 'restore_class_definitions', 'keep_elementor_classes', 'resolve_font_optouts', 'review_class_updates', 'update_classes', 'undo_class_update' ];
 
 	private CSS_Parser $parser;
 	private Elementor_Design_System_Service $service;
@@ -72,6 +72,7 @@ class Admin_Page {
 			'check_class_drift',
 			'restore_class_definitions',
 			'keep_elementor_classes',
+			'resolve_font_optouts',
 			'review_class_updates',
 			'update_classes',
 			'undo_class_update',
@@ -204,6 +205,13 @@ class Admin_Page {
 					'restored'             => __( 'Restored.', 'v4studio' ),
 					'restoreFailed'        => __( 'Could not restore the classes.', 'v4studio' ),
 					'restoreFailedNothing' => __( 'Could not restore the classes. Nothing was changed.', 'v4studio' ),
+					'keepIt'               => __( 'Keep It', 'v4studio' ),
+					'removeIt'             => __( 'Remove It', 'v4studio' ),
+					/* translators: %s: comma-separated class names. */
+					'keepItConfirm'        => __( 'Keep the font-family Elementor holds on %s? V4 Studio manages it again and stops reporting it. Every other class is left as it is.', 'v4studio' ),
+					/* translators: %s: comma-separated class names. */
+					'removeItConfirm'      => __( 'Remove the font-family declaration from %s in Elementor? The class then uses its font variable without the fallback. Every other class is left as it is.', 'v4studio' ),
+					'optoutsFailed'        => __( 'Could not change the font fallback. Nothing was changed.', 'v4studio' ),
 					'darkMode'             => __( 'Dark mode', 'v4studio' ),
 					'toLight'              => __( 'Switch to light mode', 'v4studio' ),
 					'toDark'               => __( 'Switch to dark mode', 'v4studio' ),
@@ -549,13 +557,19 @@ class Admin_Page {
 				'missing'     => $atomic_off ? [ 'variables' => 0, 'classes' => 0, 'empty' => 0 ] : $this->missing_default_counts(),
 				// After a Verify that failed only because classes were changed in Elementor (see elementor_removals_offer()).
 				'removals'    => $atomic_off ? null : $this->elementor_removals_offer( $stamp ),
+				// Font fallbacks removed earlier and back in Elementor (see font_optouts_offer()).
+				'font_optouts' => $atomic_off ? null : $this->font_optouts_offer( $stamp ),
 				'now'         => time(),
 			]
 		);
 	}
 
 	/**
-	 * Which of the card's states applies (the first that matches): unavailable, missing, changes, updated, attention, ok.
+	 * Which of the card's states applies (the first that matches): unavailable, missing, updated, attention, ok.
+	 *
+	 * The state is the classes' health. This version's optional class updates are not a state: they never take the pill
+	 * or a primary button, and show as a quiet line with a Review updates link in whichever state applies (fix list
+	 * item 8, option A, Free 1.1.2).
 	 *
 	 * @param array<string,mixed> $state render_classes_card_view()'s state.
 	 */
@@ -569,10 +583,6 @@ class Admin_Page {
 
 		if ( ! empty( $stamp ) && empty( $stamp['ok'] ) && (int) ( $stamp['classes_missing'] ?? 0 ) > 0 ) {
 			return 'missing';
-		}
-
-		if ( (int) $state['changed'] > 0 ) {
-			return 'changes';
 		}
 
 		if ( is_array( $undo ) && (int) $state['now'] - (int) ( $undo['time'] ?? 0 ) < DAY_IN_SECONDS ) {
@@ -589,7 +599,7 @@ class Admin_Page {
 	/**
 	 * The classes card and its Details dialog, from their state, so every state can be drawn and tested.
 	 *
-	 * @param array{class_count:int,atomic_off:bool,stamp:array,changed:int,undo:?array,missing:array,removals:?array,now:int} $state
+	 * @param array{class_count:int,atomic_off:bool,stamp:array,changed:int,undo:?array,missing:array,removals:?array,font_optouts?:?array,now:int} $state
 	 */
 	private function render_classes_card_view( array $state ): void {
 		$v4studio_card     = $this->classes_card_state( $state );
@@ -613,12 +623,6 @@ class Admin_Page {
 				/* translators: %d: number of classes. */
 				$v4studio_line = sprintf( _n( '%d shipped class is missing from Elementor.', '%d shipped classes are missing from Elementor.', $v4studio_missing, 'v4studio' ), $v4studio_missing );
 				break;
-			case 'changes':
-				/* translators: %d: number of classes. */
-				$v4studio_pill = [ 'is-warning', sprintf( _n( '%d change available', '%d changes available', $v4studio_changed, 'v4studio' ), $v4studio_changed ) ];
-				/* translators: %d: number of classes. */
-				$v4studio_line = sprintf( _n( 'This version changes %d class on this site. Classes you changed yourself are kept.', 'This version changes %d classes on this site. Classes you changed yourself are kept.', $v4studio_changed, 'v4studio' ), $v4studio_changed );
-				break;
 			case 'updated':
 				$v4studio_updated = count( (array) $v4studio_undo['classes'] );
 				$v4studio_ago     = $v4studio_now - (int) $v4studio_undo['time'] < MINUTE_IN_SECONDS
@@ -640,8 +644,14 @@ class Admin_Page {
 					. ( ! empty( $v4studio_stamp['ok'] ) ? ' ' . __( 'All match.', 'v4studio' ) : '' );
 		}
 
+		// The Details dialog's Update Changed Classes tool keeps its own button.
 		/* translators: %d: number of classes. */
 		$v4studio_review = $v4studio_changed > 0 ? sprintf( _n( 'Review %d Change', 'Review %d Changes', $v4studio_changed, 'v4studio' ), $v4studio_changed ) : __( 'Review Changes', 'v4studio' );
+		// This version's optional class updates: a quiet part of the line, never the pill or a primary button.
+		$v4studio_optional = 'unavailable' !== $v4studio_card && $v4studio_changed > 0
+			/* translators: %d: number of classes. */
+			? sprintf( _n( 'Your design system has an optional update for %d class. Your changes stay as they are.', 'Your design system has optional updates for %d classes. Your changes stay as they are.', $v4studio_changed, 'v4studio' ), $v4studio_changed )
+			: '';
 		// The facts class-updates.js recomputes the state from when an answer changes one.
 		$v4studio_facts = [
 			'data-v4studio-classes-count'   => (string) $v4studio_count,
@@ -671,10 +681,12 @@ class Admin_Page {
 						<?php if ( 'updated' === $v4studio_card ) : ?>
 							<span class="v4studio-classes-card-undo-inline" data-v4studio-class-update-undo><?php esc_html_e( 'Not what you wanted?', 'v4studio' ); ?> <button type="button" class="button-link" data-v4studio-undo-class-update><?php esc_html_e( 'Undo', 'v4studio' ); ?></button></span>
 						<?php endif; ?>
+						<?php if ( '' !== $v4studio_optional ) : ?>
+							<span class="v4studio-classes-card-updates" data-v4studio-classes-updates><span class="v4studio-classes-card-separator" aria-hidden="true">&middot;</span> <?php echo esc_html( $v4studio_optional ); ?> <button type="button" class="button-link" data-v4studio-update-classes data-v4studio-classes-card-review aria-controls="v4studio-class-updates" aria-expanded="false"><?php esc_html_e( 'Review updates', 'v4studio' ); ?></button></span>
+						<?php endif; ?>
 					</p>
 				</div>
 				<div class="v4studio-classes-card-actions">
-					<button type="button" class="button button-primary" data-v4studio-update-classes data-v4studio-classes-card-review aria-controls="v4studio-class-updates" aria-expanded="false"<?php echo 'changes' === $v4studio_card ? '' : ' hidden'; ?>><?php echo esc_html( $v4studio_review ); ?></button>
 					<button type="button" class="button button-primary" data-v4studio-add-missing-defaults data-v4studio-classes-card-add<?php echo 'missing' === $v4studio_card ? '' : ' hidden'; ?>><?php esc_html_e( 'Add Missing', 'v4studio' ); ?></button>
 					<button type="button" class="button" data-v4studio-classes-details aria-haspopup="dialog" aria-controls="v4studio-classes-dialog"><?php esc_html_e( 'Details', 'v4studio' ); ?></button>
 				</div>
@@ -688,6 +700,17 @@ class Admin_Page {
 					<?php echo esc_html( $v4studio_removals['message'] ); ?>
 					<button type="button" class="button" data-v4studio-keep-elementor-classes data-labels="<?php echo esc_attr( (string) wp_json_encode( $v4studio_removals['labels'] ) ); ?>"><?php esc_html_e( 'Keep Elementor\'s Version', 'v4studio' ); ?></button>
 					<button type="button" class="button v4studio-button-danger" data-v4studio-restore-class-definitions data-labels="<?php echo esc_attr( (string) wp_json_encode( $v4studio_removals['labels'] ) ); ?>"><?php esc_html_e( 'Restore', 'v4studio' ); ?></button>
+				</p>
+			<?php endif; ?>
+			<?php
+			$v4studio_optouts = $state['font_optouts'] ?? null;
+
+			if ( null !== $v4studio_optouts ) :
+				?>
+				<p class="v4studio-classes-card-removals" data-v4studio-font-optouts>
+					<?php echo esc_html( $v4studio_optouts['message'] ); ?>
+					<button type="button" class="button" data-v4studio-resolve-font-optouts="keep" data-labels="<?php echo esc_attr( (string) wp_json_encode( $v4studio_optouts['labels'] ) ); ?>"><?php esc_html_e( 'Keep It', 'v4studio' ); ?></button>
+					<button type="button" class="button v4studio-button-danger" data-v4studio-resolve-font-optouts="remove" data-labels="<?php echo esc_attr( (string) wp_json_encode( $v4studio_optouts['labels'] ) ); ?>"><?php esc_html_e( 'Remove It', 'v4studio' ); ?></button>
 				</p>
 			<?php endif; ?>
 			<p class="v4studio-classes-card-status" data-v4studio-restore-classes-status role="status" aria-live="polite"></p>
@@ -1140,6 +1163,7 @@ class Admin_Page {
 				'ok'       => ! empty( $stamp['ok'] ),
 				'missing'  => (int) ( $stamp['classes_missing'] ?? 0 ),
 				'removals' => $this->elementor_removals_offer( $stamp ),
+				'font_optouts' => $this->font_optouts_offer( $stamp ),
 				// The same decision Verify answers with, so the backup-stylesheet notice can leave when the backup is off.
 				'retire'   => ! empty( $this->service->fallback_retirement_gate()->decide( Fallback_Retirement_Gate::CONTEXT_FRONTEND )['retire'] ),
 			]
@@ -1586,6 +1610,7 @@ class Admin_Page {
 				'reason'   => (string) ( $decision['reason'] ?? '' ),
 				'ok'       => is_array( $stamp ) && ! empty( $stamp['ok'] ),
 				'removals' => $retired ? null : $this->elementor_removals_offer( (array) ( $stamp['stamp'] ?? [] ) ),
+				'font_optouts' => $retired ? null : $this->font_optouts_offer( (array) ( $stamp['stamp'] ?? [] ) ),
 				// The Classes card shows "N missing" (and Add Missing) from this, without a reload.
 				'missing'  => $retired ? 0 : (int) ( $stamp['stamp']['classes_missing'] ?? 0 ),
 				'message'  => $retired
@@ -1612,12 +1637,19 @@ class Admin_Page {
 		}
 
 		$labels = $drift['labels'];
+		// Classes an earlier V4 Studio release left in Elementor (fix list item 9) are not compared: they are optional updates.
+		$earlier = count( $this->service->recognised_earlier_classes() );
+		$also    = $earlier > 0
+			/* translators: %d: number of classes. */
+			? ' ' . sprintf( _n( '%d more is an earlier V4 Studio version of the same class, an optional update.', '%d more are an earlier V4 Studio version of the same classes, optional updates.', $earlier, 'v4studio' ), $earlier )
+			: '';
 
 		wp_send_json_success(
 			[
 				'labels'  => $labels,
 				'checked' => $drift['checked'],
-				'message' => empty( $labels )
+				'earlier' => $earlier,
+				'message' => ( empty( $labels )
 					/* translators: %d: number of classes compared. */
 					? sprintf( _n( 'The %d class Elementor holds matches V4 Studio\'s definition.', 'All %d classes Elementor holds match V4 Studio\'s definition.', $drift['checked'], 'v4studio' ), $drift['checked'] )
 					: sprintf(
@@ -1625,7 +1657,7 @@ class Admin_Page {
 						_n( '%1$d class differs from V4 Studio\'s definition: %2$s. That is often a change made in Elementor; it is not an error.', '%1$d classes differ from V4 Studio\'s definition: %2$s. That is often a change made in Elementor; it is not an error.', count( $labels ), 'v4studio' ),
 						count( $labels ),
 						implode( ', ', $labels )
-					),
+					) ) . $also,
 			]
 		);
 	}
@@ -1755,6 +1787,101 @@ class Admin_Page {
 				/* translators: %s: comma-separated classes, each with what was removed, such as "link-inverse (:focus)". */
 				__( 'Removed in Elementor: %s. Keep Elementor\'s Version, or Restore to put it back.', 'v4studio' ),
 				implode( ', ', $descriptions )
+			),
+		];
+	}
+
+	/**
+	 * Settle the font fallbacks Verify reports as removed earlier but back in Elementor, for the classes named and only
+	 * those: Keep It (V4 Studio manages the declaration again) or Remove It (it is removed from Elementor and stays
+	 * off). Verify runs first, and a class it does not report is refused before anything is written. Then the design
+	 * system is verified and stamped again, so the backup stylesheet turns off when nothing else is wrong.
+	 */
+	public function ajax_resolve_font_optouts(): void {
+		$this->verify_ajax();
+
+		$asked  = array_values( array_unique( array_filter( array_map( 'sanitize_html_class', array_filter( $this->get_posted_array( 'labels' ), 'is_string' ) ) ) ) );
+		$choice = sanitize_key( (string) wp_unslash( $_POST['choice'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verify_ajax() checked the nonce.
+
+		if ( 'keep' !== $choice && 'remove' !== $choice ) {
+			wp_send_json_error( [ 'message' => __( 'Invalid request.', 'v4studio' ) ], 400 );
+		}
+
+		$this->service->clear_elementor_cache();
+		$verified = $this->service->verify_and_stamp_fallback_retirement();
+		$reported = (array) ( $verified['stamp']['font_optout_conflicts']['classes'] ?? [] );
+
+		if ( empty( $asked ) || array_diff( $asked, array_keys( $reported ) ) ) {
+			wp_send_json_error( [ 'message' => __( 'Verify no longer reports a font fallback conflict on those classes. Nothing was changed.', 'v4studio' ) ], 409 );
+		}
+
+		$result = $this->service->resolve_font_optout_conflicts( $asked, $choice );
+
+		$this->service->clear_elementor_cache();
+		$stamp    = $this->service->verify_and_stamp_fallback_retirement();
+		$decision = $this->service->fallback_retirement_gate()->decide( \V4STUDIO\Fallback_Retirement_Gate::CONTEXT_FRONTEND );
+		$retired  = ! empty( $decision['retire'] );
+
+		if ( ! empty( $result['failed'] ) || empty( $result['resolved'] ) ) {
+			wp_send_json_error(
+				[
+					'message'      => __( 'Could not change the font fallback; try again, or check that Elementor is active.', 'v4studio' ),
+					'font_optouts' => $this->font_optouts_offer( (array) ( $stamp['stamp'] ?? [] ) ),
+				],
+				500
+			);
+		}
+
+		$names = implode( ', ', array_map( static fn( string $label ): string => '.' . $label, $result['resolved'] ) );
+
+		wp_send_json_success(
+			[
+				'labels'       => $result['resolved'],
+				'choice'       => $choice,
+				'retire'       => $retired,
+				// The Classes card redraws its state from this Verify, as after Verify itself.
+				'ok'           => ! empty( $stamp['stamp']['ok'] ),
+				'missing'      => (int) ( $stamp['stamp']['classes_missing'] ?? 0 ),
+				'font_optouts' => $retired ? null : $this->font_optouts_offer( (array) ( $stamp['stamp'] ?? [] ) ),
+				'message'      => ( 'keep' === $choice
+					/* translators: %s: comma-separated class names. */
+					? sprintf( __( 'Kept the font-family on %s; V4 Studio manages it again.', 'v4studio' ), $names )
+					/* translators: %s: comma-separated class names. */
+					: sprintf( __( 'Removed the font-family from %s in Elementor.', 'v4studio' ), $names ) )
+					. ' ' . ( $retired
+						? __( 'Elementor holds the design system, and the backup stylesheet is off.', 'v4studio' )
+						: __( 'The backup stylesheet is still on for another reason; Verify shows it.', 'v4studio' ) ),
+			]
+		);
+	}
+
+	/**
+	 * What the Classes card offers after a Verify that found font fallbacks removed earlier (saved opt-outs) that
+	 * Elementor holds again: Keep It or Remove It, for those classes only. Null when there are none, or the stamp
+	 * predates these records.
+	 *
+	 * @return array{labels:string[],message:string}|null
+	 */
+	private function font_optouts_offer( array $stamp ): ?array {
+		$classes = (array) ( $stamp['font_optout_conflicts']['classes'] ?? [] );
+
+		if ( ! empty( $stamp['ok'] ) || empty( $classes ) ) {
+			return null;
+		}
+
+		$labels = array_map( 'strval', array_keys( $classes ) );
+
+		return [
+			'labels'  => $labels,
+			'message' => sprintf(
+				/* translators: %s: comma-separated class names, such as ".form-file-upload, .summary-default". */
+				_n(
+					'The font fallback on %s was removed earlier, but Elementor holds it again. Keep It, or Remove It from Elementor.',
+					'The font fallbacks on %s were removed earlier, but Elementor holds them again. Keep It, or Remove It from Elementor.',
+					count( $labels ),
+					'v4studio'
+				),
+				implode( ', ', array_map( static fn( string $label ): string => '.' . $label, $labels ) )
 			),
 		];
 	}

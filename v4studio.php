@@ -2,7 +2,7 @@
 /**
  * Plugin Name: V4 Studio for Elementor
  * Description: Set your colors, fonts, spacing and brand details once in Elementor V4, then reuse them everywhere with ready-made global classes.
- * Version: 1.1.1
+ * Version: 1.1.2
  * Author: Webraders
  * Author URI: https://webraders.com/
  * Requires at least: 6.8
@@ -25,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // On PHP 7.4, str_contains(), str_starts_with() and str_ends_with() come from WordPress core
 // (wp-includes/compat.php, since 5.9; this plugin requires 6.8), so the plugin declares no global functions.
 
-define( 'V4STUDIO_VERSION', '1.1.1' );
+define( 'V4STUDIO_VERSION', '1.1.2' );
 define( 'V4STUDIO_FILE', __FILE__ );
 define( 'V4STUDIO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'V4STUDIO_URL', plugin_dir_url( __FILE__ ) );

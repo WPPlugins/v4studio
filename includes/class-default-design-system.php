@@ -108,6 +108,8 @@ final class Default_Design_System {
 	 */
 	public function register(): void {
 		add_action( 'admin_init', [ $this, 'maybe_install' ], 15 );
+		// After the install (15): once per plugin version, recognise classes an earlier V4 Studio release left in Elementor.
+		add_action( 'admin_init', [ $this, 'maybe_recognise_earlier_releases' ], 16 );
 		add_action( 'admin_notices', [ $this, 'render_retry_notice' ] );
 		add_action( 'admin_post_' . self::RETRY_ACTION, [ $this, 'handle_retry_now' ] );
 	}
@@ -120,6 +122,15 @@ final class Default_Design_System {
 
 	/** The admin-post action behind the notice's "Retry Now" button. */
 	public const RETRY_ACTION = 'v4studio_retry_defaults_import';
+
+	/** Settings key: the plugin version that last looked for classes an earlier release left in Elementor. */
+	public const EARLIER_RELEASE_CHECK = 'earlier_release_check';
+
+	/**
+	 * Settings key: the classes recognised as an earlier release's, class name => [ releases => the releases that
+	 * shipped the definition Elementor holds, record => the fingerprint of the record Elementor held then ].
+	 */
+	public const EARLIER_RELEASE_CLASSES = Elementor_Design_System_Service::EARLIER_RELEASE_CLASSES;
 
 	public function maybe_install(): void {
 		$this->install( false );
@@ -254,6 +265,18 @@ final class Default_Design_System {
 			$settings['defaults_retry'] = [];
 
 			/*
+			 * A site that already held an earlier V4 Studio's classes (a reinstall, or a migrated site) keeps them: the
+			 * import adds only what Elementor lacks. Those Elementor holds exactly as an earlier release defined them
+			 * are recognised, so they show as optional updates, not as differences (fix list item 9).
+			 */
+			$recognised = $this->recognise_earlier_releases( $settings );
+
+			if ( null !== $recognised ) {
+				$settings = $recognised['settings'];
+				$settings[ self::EARLIER_RELEASE_CHECK ] = $this->plugin_version();
+			}
+
+			/*
 			 * PERSIST FIRST, THEN REPAIR. The repair reads the authored variable values through
 			 * the service, which reads them from SAVED settings -- not from this local array. Run
 			 * against unsaved settings it finds no authored token for any font variable and
@@ -317,6 +340,167 @@ final class Default_Design_System {
 		if ( $succeeded ) {
 			$this->service->verify_and_stamp_fallback_retirement();
 		}
+	}
+
+	/**
+	 * Once per plugin version, on an admin page after the install: recognise classes an earlier V4 Studio release left
+	 * in Elementor (recognise_earlier_releases()). This reaches a site that installed an earlier 1.1.x on top of an
+	 * older design system (webraders.com, 2026-12-02) and is now updated in place. Never during AJAX.
+	 */
+	public function maybe_recognise_earlier_releases(): void {
+		if ( ! is_admin() || ! current_user_can( 'manage_options' ) || ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) ) {
+			return;
+		}
+
+		$settings = Plugin::get_settings();
+
+		// Only after an install that landed, and once per plugin version.
+		if ( '' === (string) ( $settings['defaults_imported'] ?? '' ) || $this->plugin_version() === (string) ( $settings[ self::EARLIER_RELEASE_CHECK ] ?? '' ) ) {
+			return;
+		}
+
+		if ( false === $this->service->atomic_editor_active() ) {
+			return;
+		}
+
+		$recognised = $this->recognise_earlier_releases( $settings );
+
+		// Elementor could not be read: nothing is recorded, and the next admin page looks again.
+		if ( null === $recognised ) {
+			return;
+		}
+
+		$settings = $recognised['settings'];
+		$settings[ self::EARLIER_RELEASE_CHECK ] = $this->plugin_version();
+		Plugin::update_settings( $settings );
+
+		// The stored copy changed, so the stamp is earned again (the backup stylesheet turns off when nothing else is wrong).
+		if ( ! empty( $recognised['adopted'] ) ) {
+			$this->service->verify_and_stamp_fallback_retirement();
+		}
+	}
+
+	/**
+	 * Recognise shipped classes that Elementor holds exactly as an earlier V4 Studio release defined them (fix list
+	 * item 9).
+	 *
+	 * The case: a site that already had an earlier V4 Studio's design system (a reinstall after an uninstall, or a
+	 * migrated site). The install adds only the classes Elementor lacks, so an older class Elementor keeps read as
+	 * "removed" or "differs", held the backup stylesheet on and offered red Restore buttons, though it is just an
+	 * earlier V4 Studio version of the same class.
+	 *
+	 * Recognised, it is recorded by name with the releases that shipped that definition and a fingerprint of the record
+	 * Elementor holds. While Elementor still holds exactly that record, Verify and the drift check leave it out and the
+	 * Classes card counts it as an optional update (Update Changed Classes offers this version's definition). Edited in
+	 * Elementor afterwards, the fingerprint no longer matches, and it is checked like any other class again.
+	 *
+	 * COMPARISON ONLY. The earlier definitions (defaults/class-history.json, "definitions") are parsed in memory and
+	 * passed to the importer's preview, which writes nothing; they are never written to the site's copy, to Elementor,
+	 * to the backup stylesheet or to any screen. The site's copy keeps this version's definitions.
+	 *
+	 * Only classes this version ships, by their current names (a class 1.1.1 renamed is never touched), and only an
+	 * exact match with a definition a release shipped, newest release first. Anything else stays a difference.
+	 *
+	 * @param array<string,mixed>      $settings
+	 * @param array<string,mixed>|null $history  Class_History::load() when null.
+	 * @return array{settings:array<string,mixed>,adopted:array<string,string[]>}|null Null when Elementor cannot be read.
+	 */
+	public function recognise_earlier_releases( array $settings, ?array $history = null ): ?array {
+		$history = $history ?? Class_History::load();
+		$css     = (string) ( $settings['classes_css'] ?? '' );
+		$source  = Class_History::group_by_class( (array) ( $this->parser->parse_classes( $css )['items'] ?? [] ) );
+		$known   = [];
+
+		foreach ( $source as $label => $items ) {
+			$earlier = Class_History::earlier_definitions( $history, (string) $label );
+			unset( $earlier[ Class_History::definition_hash( $items ) ] );
+
+			if ( ! empty( $earlier ) ) {
+				$known[ (string) $label ] = $earlier;
+			}
+		}
+
+		if ( empty( $known ) ) {
+			return [ 'settings' => $settings, 'adopted' => [] ];
+		}
+
+		// Only the classes Elementor holds differently from the stored copy are candidates.
+		$now = $this->service->classes_elementor_holds( array_merge( ...array_values( array_intersect_key( $source, $known ) ) ) );
+
+		if ( null === $now ) {
+			return null;
+		}
+
+		$open    = array_fill_keys( $now['differ'], true );
+		$adopted = [];
+
+		// Newest release first: one comparison per round, each class trying its next earlier definition.
+		for ( $round = 0; ! empty( $open ); $round++ ) {
+			$try = [];
+
+			foreach ( array_keys( $open ) as $label ) {
+				$hashes = array_keys( $known[ $label ] ?? [] );
+
+				if ( ! isset( $hashes[ $round ] ) ) {
+					unset( $open[ $label ] );
+					continue;
+				}
+
+				$items = (array) ( $this->parser->parse_classes( $known[ $label ][ $hashes[ $round ] ] )['items'] ?? [] );
+
+				if ( Class_History::definition_hash( $items ) !== $hashes[ $round ] ) {
+					continue; // a definition that does not parse back to itself is never matched
+				}
+
+				$try[ $label ] = [ $hashes[ $round ], $items ];
+			}
+
+			if ( empty( $try ) ) {
+				continue;
+			}
+
+			$held = $this->service->classes_elementor_holds( array_merge( ...array_column( array_values( $try ), 1 ) ) );
+
+			if ( null === $held ) {
+				return null;
+			}
+
+			foreach ( $held['held'] as $label ) {
+				if ( isset( $try[ $label ] ) ) {
+					$adopted[ $label ] = Class_History::releases_for( $history, $label, $try[ $label ][0] );
+					unset( $open[ $label ] );
+				}
+			}
+		}
+
+		if ( empty( $adopted ) ) {
+			return [ 'settings' => $settings, 'adopted' => [] ];
+		}
+
+		$records = $this->service->class_record_fingerprints( array_keys( $adopted ) );
+
+		if ( null === $records ) {
+			return null;
+		}
+
+		ksort( $adopted );
+		$recorded = (array) ( $settings[ self::EARLIER_RELEASE_CLASSES ] ?? [] );
+
+		foreach ( $adopted as $label => $releases ) {
+			if ( isset( $records[ $label ] ) ) {
+				$recorded[ $label ] = [ 'releases' => $releases, 'record' => $records[ $label ] ];
+			}
+		}
+
+		ksort( $recorded );
+		$settings[ self::EARLIER_RELEASE_CLASSES ] = $recorded;
+
+		return [ 'settings' => $settings, 'adopted' => $adopted ];
+	}
+
+	/** This plugin's version, for the once-per-version check. */
+	private function plugin_version(): string {
+		return defined( 'V4STUDIO_VERSION' ) ? (string) V4STUDIO_VERSION : '';
 	}
 
 	/**

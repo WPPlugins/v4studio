@@ -107,14 +107,26 @@ trait Class_Updates {
 		$swap    = [];
 
 		foreach ( $update as $label ) {
-			$before[ $label ] = $stored[ $label ];
-			$after[ $label ]  = Class_History::definition_hash( $bundled[ $label ] );
-			$swap[ $label ]   = $bundled[ $label ];
-			$items            = array_merge( $items, Class_Update_Service::import_items( $stored[ $label ], $bundled[ $label ] ) );
+			$swap[ $label ] = $bundled[ $label ];
+			$items          = array_merge( $items, Class_Update_Service::import_items( $stored[ $label ], $bundled[ $label ] ) );
+
+			/*
+			 * An earlier release's class kept in Elementor (fix list item 9) has no Undo: putting it back would mean
+			 * writing the earlier definition, which is only ever compared, never written.
+			 */
+			if ( empty( $rows[ $label ]['earlier'] ) ) {
+				$before[ $label ] = $stored[ $label ];
+				$after[ $label ]  = Class_History::definition_hash( $bundled[ $label ] );
+			}
 		}
 
 		$record = Class_Update_Service::undo_record( $before, $after, get_current_user_id(), time() );
-		update_option( Class_Update_Service::UNDO_OPTION, $record, false );
+
+		if ( empty( $before ) ) {
+			delete_option( Class_Update_Service::UNDO_OPTION );
+		} else {
+			update_option( Class_Update_Service::UNDO_OPTION, $record, false );
+		}
 
 		$import = $this->write_class_definitions( $items );
 
@@ -130,6 +142,14 @@ trait Class_Updates {
 
 		$next = Class_Update_Service::replace_in_source( $css, $swap );
 		$this->save_css( 'classes', $next, $this->parser->parse_classes( $next ), $import );
+
+		// Updated earlier-release classes now hold this version's definition: they leave the record.
+		$saved = Plugin::get_settings();
+
+		if ( ! empty( $saved[ Elementor_Design_System_Service::EARLIER_RELEASE_CLASSES ] ) ) {
+			$saved[ Elementor_Design_System_Service::EARLIER_RELEASE_CLASSES ] = array_diff_key( (array) $saved[ Elementor_Design_System_Service::EARLIER_RELEASE_CLASSES ], array_flip( $update ) );
+			Plugin::update_settings( $saved );
+		}
 
 		$names   = array_map( static fn( string $label ): string => '.' . $label, $update );
 		$message = sprintf(
@@ -151,7 +171,9 @@ trait Class_Updates {
 				[
 					'updated' => $update,
 					'dropped' => $dropped,
-					'undo'    => $record,
+					'undo'    => empty( $before ) ? null : $record,
+					// How many of them Undo can put back (an earlier release's class cannot; fix list item 9).
+					'undoable' => count( $before ),
 					'message' => $message,
 				],
 				Save_Revision::fresh( [ 'classes_source' ] )
@@ -288,6 +310,10 @@ trait Class_Updates {
 					/* translators: %d: number of classes. */
 					'missingPill'     => __( '%d missing', 'v4studio' ),
 					'needsLook'       => __( 'Needs a look', 'v4studio' ),
+					/* translators: %s: release number, such as 1.0.0. */
+					'earlierRelease'  => __( 'From V4 Studio %s, kept from before this install. Updating gives it this version\'s definition.', 'v4studio' ),
+					// The quiet link after "Your design system has optional updates for N classes. Your changes stay as they are." (fix list item 8).
+					'reviewUpdates'   => __( 'Review updates', 'v4studio' ),
 					'attentionLine'   => __( 'Verify found differences in Elementor. Details has the tools to fix them.', 'v4studio' ),
 					'allMatchShort'   => __( 'All match', 'v4studio' ),
 					'verifiedJustNow' => __( 'verified just now', 'v4studio' ),
@@ -352,16 +378,25 @@ trait Class_Updates {
 				'variables'         => array_keys( $this->elementor_shipped_values() ),
 				'shipped_variables' => array_keys( $this->shipped_variable_values() ),
 				'only'              => $only,
+				'earlier'           => $this->service->recognised_earlier_classes(),
 			]
 		);
 	}
 
-	/** How many shipped classes the stored source holds with a definition this version changed (no Elementor read). */
+	/**
+	 * How many shipped classes have an optional update (no Elementor read): those the stored source holds with a
+	 * definition this version changed, and those an earlier V4 Studio release left in Elementor that the last Verify
+	 * found still as recognised (fix list item 9; their stored definition is already this version's, so the two never
+	 * overlap).
+	 */
 	private function changed_class_count(): int {
+		$settings = Plugin::get_settings();
+		$earlier  = (array) ( $settings['last_import'][ Fallback_Retirement_Gate::STAMP_KEY ]['earlier_release_classes'] ?? [] );
+
 		return Class_Update_Service::changed_count(
 			(array) ( $this->parser->parse_classes( $this->bundled_default_css( 'classes' ) )['items'] ?? [] ),
-			(array) ( $this->parser->parse_classes( (string) ( Plugin::get_settings()['classes_css'] ?? '' ) )['items'] ?? [] )
-		);
+			(array) ( $this->parser->parse_classes( (string) ( $settings['classes_css'] ?? '' ) )['items'] ?? [] )
+		) + count( $earlier );
 	}
 
 	/** @return string[] */
