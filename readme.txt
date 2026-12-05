@@ -4,7 +4,7 @@ Tags: elementor, design system, design tokens, typography, dynamic tags
 Requires at least: 6.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.2
+Stable tag: 1.1.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -114,17 +114,14 @@ See the [documentation](https://free.v4.studio/) and [Troubleshooting](https://f
 
 == Changelog ==
 
-= 1.1.2 =
+= 1.1.3 - 2026-12-04 =
 
 Tested with Elementor and Elementor Pro 4.4.2.
 
-* **Classes card:** the badge now shows whether your classes are in good shape. Optional class updates appear as a quiet line with a Review updates link, not as a warning.
-* **Older V4 Studio classes:** on a site that already had an earlier V4 Studio's classes, they are recognised and offered as optional updates, without the backup stylesheet or Restore warnings.
-* **Font fallbacks:** when a font fallback you removed is back in Elementor, the Classes card offers Keep It or Remove It, and a save that stops partway no longer switches a fallback off.
-* **Fonts preview:** fades at the edge only when the text is actually cut off.
+* **Brand Data text:** V4 Paragraphs and Headings that show Brand Data text, such as your company name, phone or email, now save from WP-CLI and other tools outside the editor. Before, the save stopped with "paragraph: invalid_value".
 
 == Upgrade Notice ==
 
-= 1.1.2 =
+= 1.1.3 =
 
-A calmer Classes card: optional updates no longer look like warnings, and older V4 Studio classes are recognised. Fixes font fallbacks that an interrupted save could switch off.
+Fixes Brand Data text in V4 Paragraphs and Headings failing to save from WP-CLI and other tools outside the editor.

@@ -96,17 +96,51 @@ abstract class Base_Company_Brand_Tag extends \Elementor\Core\DynamicTags\Data_T
 
 /** Text formatting stays separate from URL and image values. */
 abstract class Text_Tag extends Base_Company_Brand_Tag {
+	/** The Advanced section's label and its Before, After and Fallback controls' labels, keyed by control name. */
+	protected static function advanced_labels(): array {
+		return [
+			'advanced' => __( 'Advanced', 'v4studio' ),
+			'before'   => __( 'Before', 'v4studio' ),
+			'after'    => __( 'After', 'v4studio' ),
+			'fallback' => __( 'Fallback', 'v4studio' ),
+		];
+	}
+
 	protected function register_advanced_section() {
-		$this->start_controls_section( 'advanced', [ 'label' => esc_html__( 'Advanced', 'v4studio' ) ] );
-		foreach ( [ 'before' => __( 'Before', 'v4studio' ), 'after' => __( 'After', 'v4studio' ), 'fallback' => __( 'Fallback', 'v4studio' ) ] as $name => $label ) {
+		$labels = static::advanced_labels();
+		$this->start_controls_section( 'advanced', [ 'label' => esc_html( $labels['advanced'] ) ] );
+		foreach ( [ 'before', 'after', 'fallback' ] as $name ) {
 			$this->add_control( $name, [
-				'label' => $label,
+				'label' => $labels[ $name ],
 				'type' => \Elementor\Controls_Manager::TEXT,
 				'default' => '',
 				'ai' => [ 'active' => false ],
 			] );
 		}
 		$this->end_controls_section();
+	}
+
+	/**
+	 * Puts back the labels Elementor strips from controls on requests it treats as front end (not admin, not
+	 * the editor preview, not REST: WP-CLI, cron, a page view). Elementor's V4 tag converter needs every
+	 * control's label, and without them it leaves the tag out, so a V4 Paragraph or Heading holding Brand
+	 * Data text fails to save there with "paragraph: invalid_value" (fix list item 11). Only missing labels
+	 * are filled, so the editor's config is unchanged.
+	 */
+	public function get_editor_config() {
+		$config = parent::get_editor_config();
+
+		if ( ! isset( $config['controls'] ) || ! is_array( $config['controls'] ) ) {
+			return $config;
+		}
+
+		foreach ( static::advanced_labels() as $name => $label ) {
+			if ( isset( $config['controls'][ $name ] ) && is_array( $config['controls'][ $name ] ) && ! isset( $config['controls'][ $name ]['label'] ) ) {
+				$config['controls'][ $name ]['label'] = 'advanced' === $name ? esc_html( $label ) : $label;
+			}
+		}
+
+		return $config;
 	}
 
 	/**
