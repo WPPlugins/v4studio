@@ -4,7 +4,7 @@ Tags: elementor, design system, design tokens, typography, dynamic tags
 Requires at least: 6.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.3
+Stable tag: 1.1.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,14 +16,14 @@ https://www.youtube.com/watch?v=6m1vt-kbVZA
 
 Set your colors, fonts and spacing once, then reuse them across your Elementor V4 site. Apply a ready-made class to a button, card or heading. Change a shared color in V4 Studio, click **Add to Variables**, and every element using that color updates with it.
 
-V4 Studio adds 146 variables and 687 global classes to Elementor. You manage your design values in V4 Studio and edit the classes in Elementor's class editor. It needs Elementor's Atomic Editor (V4) and works with the free version of Elementor.
+V4 Studio adds 146 variables and 699 global classes to Elementor. You manage your design values in V4 Studio and edit the classes in Elementor's class editor. It needs Elementor's Atomic Editor (V4) and works with the free version of Elementor.
 
 **[Documentation](https://free.v4.studio/)** · **[Quick Start](https://free.v4.studio/docs/quick-start/)** · **[Free Wireframes](https://free.v4.studio/docs/free-wireframes/)**
 
 == 📦 What you get ==
 
 * **[Design Tokens](https://free.v4.studio/docs/tokens/)**: build a color palette from one color or an image, and set text sizes and spacing that scale smoothly from phone to desktop. Fonts, sizes, layout widths and corner radius are here too, all saved as Elementor variables.
-* **[Ready-made classes](https://free.v4.studio/docs/classes/)**: 687 global classes for buttons, cards, text, layout and more. Edit them in Elementor's class editor. **Restore Shipped Classes** puts the originals back.
+* **[Ready-made classes](https://free.v4.studio/docs/classes/)**: 699 global classes for buttons, cards, text, layout and more. Edit them in Elementor's class editor. **Restore Shipped Classes** puts the originals back.
 * **[Free wireframes](https://free.v4.studio/docs/free-wireframes/)**: ready-made sections on free.v4.studio, like [heroes](https://free.v4.studio/hero/), [features](https://free.v4.studio/features/), [pricing](https://free.v4.studio/pricing/) and [footers](https://free.v4.studio/footer/). Copy or download them, with no account. They are not inside the plugin, and a few contact sections use Elementor Pro's form.
 * **[Brand Data](https://free.v4.studio/docs/brand-data/)**: save your company name, logos, contact details and social links once, and use them anywhere through Elementor's free dynamic tags. Connect your phone number to the header and the contact page, and changing that one field updates both. New sites start with made-up sample details and two sample logos in the Media Library.
 * **[Import / Export](https://free.v4.studio/docs/import-export/)**: move your design tokens and Brand Data to another site in one JSON file.
@@ -114,14 +114,19 @@ See the [documentation](https://free.v4.studio/) and [Troubleshooting](https://f
 
 == Changelog ==
 
-= 1.1.3 - 2026-12-04 =
+= 1.1.4 - 2026-12-06 =
 
 Tested with Elementor and Elementor Pro 4.4.2.
 
-* **Brand Data text:** V4 Paragraphs and Headings that show Brand Data text, such as your company name, phone or email, now save from WP-CLI and other tools outside the editor. Before, the save stopped with "paragraph: invalid_value".
+* **New classes for Elementor's newer widgets:** Tabs (`tabs-menu-base`, `tab-base`, `tab-compact`, `tab-inverse`), Carousel pagination (`carousel-pagination-base`, `carousel-dot-base`, `carousel-dot-inverse`), icon buttons for carousel arrows and video play/pause (`button-icon`, `button-icon-compact`, `button-icon-overlay`), and form messages (`form-message-success`, `form-message-error`). Carousel and Form are Elementor Pro widgets; the classes do nothing without them.
+* **Setting rows:** a link or button inside a setting row opens or works again. Before, clicking it only moved the focus to the row's dropdown.
+* **Reset All to Defaults** has the red outline of the other actions that replace your settings.
+* **Design Tokens:** each section opens with a chevron, like the other section lists, in a slightly shorter row.
+* **Import / Export:** Import Selected is shown from the start, greyed out until you choose a file, and both buttons sit inside their boxes.
+* **Color picker:** screen readers now hear each slider's name (Hue, Saturation, Lightness, Alpha) without the number in it, and Alpha as a percentage.
 
 == Upgrade Notice ==
 
-= 1.1.3 =
+= 1.1.4 =
 
-Fixes Brand Data text in V4 Paragraphs and Headings failing to save from WP-CLI and other tools outside the editor.
+Adds classes for Elementor's Tabs, Carousel, icon buttons and form messages, and fixes links inside setting rows.

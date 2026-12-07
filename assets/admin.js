@@ -671,12 +671,12 @@
 			}, 1000 );
 		} );
 
-		// Import Selected is shown once there is a file to import, like the other buttons that apply edits.
+		// Import Selected is always in its box and is enabled once there is a file to import.
 		$( document ).on( 'change', '[data-v4studio-import-file]', function () {
 			var file = this.files && this.files[ 0 ];
 
 			$( '[data-v4studio-import-file-name]' ).text( file ? file.name : text( 'noFile', 'No file selected' ) );
-			$( '[data-v4studio-import]' ).prop( 'hidden', ! file );
+			$( '[data-v4studio-import]' ).prop( 'disabled', ! file );
 		} );
 
 		$( document ).on( 'click', '[data-v4studio-export]', function () {

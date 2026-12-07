@@ -212,9 +212,12 @@
 	}
 
 	function renderColorSlider( channel, label, value, min, max, hsla ) {
+		var id = 'v4studio-color-' + channel + '-' + ( renderColorSlider.sequence = ( renderColorSlider.sequence || 0 ) + 1 );
+		var shown = 'a' === channel ? value + '%' : value;
+
 		return '<label class="v4studio-color-slider-row">'
-			+ '<span><span>' + escapeHtml( label ) + '</span><output data-color-output="' + channel + '">' + escapeHtml( 'a' === channel ? value + '%' : value ) + '</output></span>'
-			+ '<input class="v4studio-color-slider" data-channel="' + channel + '" type="range" min="' + min + '" max="' + max + '" step="1" value="' + escapeAttr( value ) + '" style="' + escapeAttr( getColorSliderBackground( channel, hsla ) ) + '">'
+			+ '<span><span id="' + id + '-name">' + escapeHtml( label ) + '</span><output data-color-output="' + channel + '" for="' + id + '" aria-labelledby="' + id + '-name" aria-live="off">' + escapeHtml( shown ) + '</output></span>'
+			+ '<input id="' + id + '" class="v4studio-color-slider" data-channel="' + channel + '" type="range" min="' + min + '" max="' + max + '" step="1" value="' + escapeAttr( value ) + '" aria-labelledby="' + id + '-name"' + ( 'a' === channel ? ' aria-valuetext="' + escapeAttr( shown ) + '"' : '' ) + ' style="' + escapeAttr( getColorSliderBackground( channel, hsla ) ) + '">'
 			+ '</label>';
 	}
 
@@ -270,6 +273,9 @@
 			var channel = $( this ).data( 'channel' );
 			var output = 'a' === channel ? Math.round( hsla.a * 100 ) + '%' : Math.round( hsla[ channel ] );
 			$( this ).attr( 'style', getColorSliderBackground( channel, hsla ) );
+			if ( 'a' === channel ) {
+				$( this ).attr( 'aria-valuetext', output );
+			}
 			$control.find( '[data-color-output="' + channel + '"]' ).text( output );
 		} );
 	}
@@ -682,8 +688,16 @@
 		 * trigger also counts as a label click, and handling both would fire focus and toggle in
 		 * the same gesture. Clicks that originate inside the control or its menu are left alone
 		 * for the trigger's own handler.
+		 *
+		 * So are clicks on any other control inside the label, such as a link, a button or a field
+		 * beside the select: they do their own thing. Cancelling them stopped a link in a row's label
+		 * from opening (fix list item 33: Card Lift's Background New/Edit link in Pro).
 		 */
 		$( document ).on( 'click', 'label', function ( event ) {
+			if ( $( event.target ).closest( 'a[href], button, input, select, textarea, summary, [contenteditable="true"], [role="button"], [role="link"]', this ).length ) {
+				return;
+			}
+
 			var $label = $( this );
 			var forId = $label.attr( 'for' );
 			var $select = forId

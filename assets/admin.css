@@ -249,9 +249,13 @@
 	--v4studio-tool-sidebar-max: 360px;
 	--v4studio-tool-field-height: var(--v4studio-control-height);
 	--v4studio-tool-icon-cell: 36px;
-	--v4studio-tool-accordion-height: 48px;
+	/* Section accordions are 44 px rows that open with a chevron (admin UI audit decision D3), as in Pro. */
+	--v4studio-tool-accordion-height: 44px;
 	--v4studio-tokens-nav-icon: 18px;
 	--v4studio-tool-accordion-icon: 10px;
+	/* The section chevron: Pro's size (5 px box, 1.5 px stroke). */
+	--v4studio-tool-accordion-chevron: 5px;
+	--v4studio-tool-accordion-chevron-stroke: 1.5px;
 	--v4studio-tool-table-header-height: 54px;
 	--v4studio-tool-table-row-height: 100px;
 	--v4studio-tool-table-row-height-compact: 64px;
@@ -3628,7 +3632,10 @@ body:is(.v4studio-admin-light, .v4studio-admin-dark) #wpfooter {
 	display: none;
 }
 
-/* The plus that turns into a minus, drawn from two bars. */
+/*
+ * The chevron (admin UI audit decision D3): the same drawn chevron as Pro's section accordions, down while closed and
+ * up while open. It replaces the plus that turned into a minus.
+ */
 .v4studio-tokens-toggle i{
 	position: relative;
 	display: block;
@@ -3638,26 +3645,28 @@ body:is(.v4studio-admin-light, .v4studio-admin-dark) #wpfooter {
 	color: currentColor;
 }
 
-.v4studio-tokens-toggle i::before,
-.v4studio-tokens-toggle i::after{
+.v4studio-tokens-toggle i::before{
 	position: absolute;
 	top: 50%;
-	left: 0;
-	width: 100%;
-	height: var(--v4studio-border-width);
-	border-radius: var(--v4studio-radius-pill);
-	background: currentColor;
+	left: 50%;
+	box-sizing: border-box;
+	width: var(--v4studio-tool-accordion-chevron);
+	height: var(--v4studio-tool-accordion-chevron);
+	border-right: var(--v4studio-tool-accordion-chevron-stroke) solid currentColor;
+	border-bottom: var(--v4studio-tool-accordion-chevron-stroke) solid currentColor;
 	content: '';
-	transform: translateY(-50%);
+	transform: translate(-50%, -75%) rotate(45deg);
 	transition: transform 160ms ease;
 }
 
-.v4studio-tokens-toggle i::after{
-	transform: translateY(-50%) rotate(90deg);
+.v4studio-tokens-section.is-open .v4studio-tokens-toggle i::before{
+	transform: translate(-50%, -25%) rotate(225deg);
 }
 
-.v4studio-tokens-section.is-open .v4studio-tokens-toggle i::after{
-	transform: translateY(-50%) rotate(180deg);
+@media (prefers-reduced-motion: reduce){
+	.v4studio-tokens-toggle i::before{
+		transition: none;
+	}
 }
 
 .v4studio-tokens-toggle:is(:hover, :focus-visible) i{

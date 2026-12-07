@@ -486,10 +486,10 @@ class Admin_Page {
 								 * does not is added, and nothing is ever removed.
 								 */
 								?>
-							</div>
-							<div class="v4studio-tool-actions">
-								<?php /* Shown once a backup file is chosen (admin.js). */ ?>
-								<button class="button button-primary v4studio-save-button" data-v4studio-import type="button" hidden><?php esc_html_e( 'Import Selected', 'v4studio' ); ?></button>
+								<div class="v4studio-tool-actions">
+									<?php /* In its box from the start, and enabled once a backup file is chosen (admin.js). */ ?>
+									<button class="button button-primary v4studio-save-button" data-v4studio-import type="button" disabled><?php esc_html_e( 'Import Selected', 'v4studio' ); ?></button>
+								</div>
 							</div>
 							<?php /* admin.js writes each operation's progress and outcome here; without it every message was lost. */ ?>
 							<p class="v4studio-transfer-status" data-v4studio-import-status role="status" aria-live="polite"></p>
@@ -507,9 +507,9 @@ class Admin_Page {
 										</label>
 									<?php endforeach; ?>
 								</div>
-							</div>
-							<div class="v4studio-tool-actions">
-								<button class="button button-primary" data-v4studio-export type="button"><?php esc_html_e( 'Download Export', 'v4studio' ); ?></button>
+								<div class="v4studio-tool-actions">
+									<button class="button button-primary" data-v4studio-export type="button"><?php esc_html_e( 'Download Export', 'v4studio' ); ?></button>
+								</div>
 							</div>
 							<p class="v4studio-transfer-status" data-v4studio-export-status role="status" aria-live="polite"></p>
 						</section>

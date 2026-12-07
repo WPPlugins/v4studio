@@ -22,7 +22,7 @@ final class Default_Design_System {
 	 * indistinguishable from a corrupt file.
 	 */
 	private const EXPECTED_VARIABLES = 146;
-	private const EXPECTED_CLASS_VARIANTS = 740;
+	private const EXPECTED_CLASS_VARIANTS = 773;
 	private const ALIAS_NAMES = [
 		'--radius-image',
 		'--radius-card',

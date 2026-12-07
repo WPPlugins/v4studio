@@ -340,7 +340,7 @@ final class Tokens_Screen {
 					</div>
 					<?php /* Full width, under Add All To Variables when that shows: Reset all (neutral: it asks first). */ ?>
 					<div class="v4studio-tokens-site-actions">
-						<button type="button" class="button" data-v4studio-tokens-reset-all data-tooltip="<?php echo esc_attr( $reset_all_help ); ?>" data-tooltip-placement="right" aria-describedby="v4studio-tokens-help-reset-all"><?php esc_html_e( 'Reset All to Defaults', 'v4studio' ); ?></button>
+						<button type="button" class="button v4studio-button-danger" data-v4studio-tokens-reset-all data-tooltip="<?php echo esc_attr( $reset_all_help ); ?>" data-tooltip-placement="right" aria-describedby="v4studio-tokens-help-reset-all"><?php esc_html_e( 'Reset All to Defaults', 'v4studio' ); ?></button>
 					</div>
 				</aside>
 				<div class="v4studio-tokens-panels">
